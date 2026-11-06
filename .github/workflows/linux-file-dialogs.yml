@@ -1,0 +1,33 @@
+name: Verify Linux native file dialogs
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-picker:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-0 libnss3 libasound2-dev xvfb xdotool scrot
+      - run: npm ci
+      - run: npm run prepare:runtime
+      - run: npm run build:release
+      - name: Exercise the real native directory chooser
+        run: xvfb-run -a node tools/linux-file-dialog-smoke.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-picker-screenshots
+          path: src/test-results/native-picker-*.png
+          if-no-files-found: ignore
