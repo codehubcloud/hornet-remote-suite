@@ -778,3 +778,9 @@ Linux 客户端启动时，在 app.ready 前设置 `xdg-portal-required-version=
 版本、npm 锁文件、八语发布说明及手动发布表单同步至 0.0.37。新增 Linux 打包应用的真实原生目录选择器检查，使用 Xvfb 与 xdotool 验证窗口出现、取消后重新打开、选择临时目录及本地文件浏览；不替换系统对话框。Linux x64/ARM64 构建均必须通过该检查后才能上传并发布。它覆盖 X11/GTK，不代表 Wayland/KDE 及所有发行版已验收。
 
 本地完整检查再次通过（61 个测试文件 / 275 个用例、类型、语言资源、构建），3 项发布脚本测试及版本一致性检查通过。用户已要求发布到公开发布仓，使用现有手动发布流程构建并验收五个平台，发布安装包、校验清单及发布说明至 `codehubcloud/hornet-remote-suite-release`。
+
+首次发布任务 [42260303436](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42260303436) 的 Windows 冷安装检查失败；相同提交的本机完整安装器验收及云端第二次验收通过。随后 Linux 两种架构均出现了真实目录窗口并成功取消重开，但新增脚本用 Enter 确认时取得空结果，因此停止了该候选的后续发布。未放宽目录与内容断言，改为定位原生 GTK 窗口并点击 Open 按钮。
+
+提交 `5214b6a4732d321514125414a794f5cd422f6b6a` 的独立 Linux 验收 [42265612214](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42265612214) 成功：真实系统对话框返回 `canceled:false` 和所选临时目录，目录根路径、文件列表、再次读取及授权释放均通过。保留独立手动验收工作流与原生窗口截图，便于重复验证。
+
+同一提交的完整发布任务为 [42265623096](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42265623096)。截至最后一次成功读取状态，发布前 verify 全部通过，Linux x64/ARM64 打包应用的原生目录选择器检查均通过，五个平台其余安装包回归仍在进行。随后本机 DNS 查询及直接 IP 连接均超时，尚未核实最终任务状态、公开版本及附件；不能将此记录视为已成功公开发布。公开附件摘要验证脚本与下载页更新内容已准备在本地 `.tools/`，网络恢复后继续核对并更新记录。
