@@ -37,7 +37,16 @@ try{
  await tasks.getByRole('button',{name:'刷新任务',exact:true}).click();await expect(tasks.locator('.task')).toHaveCount(0);expect(await page.evaluate(()=>window.hornet.task.list())).toEqual([]);
  await page.getByRole('button',{name:'打开文件',exact:true}).click();await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},local);
  await expect(tasks).toHaveAttribute('data-dock','bottom');await expect(tasks.locator('.task')).toHaveCount(0);
- const left=page.locator('.local-file-pane'),right=page.locator('.remote-file-pane .files'),conflict=page.getByRole('dialog',{name:'目标文件已存在',exact:true});await left.getByRole('button',{name:'选择本地目录',exact:true}).click();
+ const left=page.locator('.local-file-pane'),right=page.locator('.remote-file-pane .files'),conflict=page.getByRole('dialog',{name:'目标文件已存在',exact:true});
+ const chooseLocal=left.getByRole('button',{name:'选择本地目录',exact:true});
+ for(const canceled of [true,false]){
+  await app.evaluate(({dialog},canceled)=>{dialog.showOpenDialog=async()=>({canceled,filePaths:[]});},canceled);
+  await chooseLocal.click();await expect(chooseLocal).toBeEnabled();
+  await expect(left.locator('.empty')).toContainText('选择本地工作目录后');
+  await expect(page.locator('.error-banner')).toHaveCount(0);
+ }
+ await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},local);
+ await chooseLocal.click();
  const leftRow=name=>left.getByRole('row').filter({has:page.getByRole('checkbox',{name:'选择本地文件 '+name,exact:true})}),rightRow=name=>right.getByRole('row').filter({has:page.getByRole('checkbox',{name:'选择远端文件 '+name,exact:true})});
  await expect(left.getByLabel('选择本地文件 same.txt',{exact:true})).toBeVisible();
  const chrome=await page.evaluate(()=>['.local-file-pane','.remote-file-pane'].map(selector=>{const pane=document.querySelector(selector),list=pane.querySelector('.table-scroll');return {height:list.getBoundingClientRect().top-pane.getBoundingClientRect().top,top:list.getBoundingClientRect().top};}));

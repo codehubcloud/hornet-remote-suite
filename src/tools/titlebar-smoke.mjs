@@ -12,6 +12,7 @@ await mkdir('test-results',{recursive:true});let app;
 try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});
  const page=await app.firstWindow();page.setDefaultTimeout(15000);await dismissStartupSessions(page);
+ if(process.platform==='linux')expect(await app.evaluate(({app})=>app.commandLine.getSwitchValue('xdg-portal-required-version'))).toBe('999');
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await app.evaluate(({BrowserWindow})=>{
   const win=BrowserWindow.getAllWindows()[0];win.showInactive();

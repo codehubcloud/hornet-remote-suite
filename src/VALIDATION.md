@@ -764,3 +764,17 @@ macOS 短分屏测试的固定右键坐标还可能超出终端高度并点击�
 修正后本地完整传输界面回归再次通过。最终发布基于源码提交 `8609144736679b55c80d9f6045309938bc3a69a9`，[Actions 40525874201](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/40525874201) 的 verify、Windows x64、macOS x64/ARM64、Linux x64/ARM64 及 publish 全部成功；各目标完成工作流要求的实际打包应用、升级、剪贴板、标签、断线恢复、凭据、工具栏、帮助、传输校验、退出和高级菜单验收，Windows 另通过实际安装器启动检查。
 
 [v0.0.36](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.36) 已公开并设为 latest。发布后确认七个安装包、`SHA256SUMS` 及 `release-notes.json` 共九个非空附件；下载校验文件和八语说明，验证七个安装包的清单摘要与 GitHub 附件 SHA-256 一致，说明附件与本次源码一致，公开正文为对应英文内容。发布仓首页同步更新至 0.0.36。首次失败记录：[Actions 40523972461](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/40523972461)。
+
+### 2026-11-06：Linux 本地目录选择器兼容性
+
+Linux 客户端启动时，在 app.ready 前设置 `xdg-portal-required-version=999`，让 AppImage/DEB 使用 GTK/KDE 本地文件选择器，避免 portal 后端异常时点击目录按钮无弹窗。保留启动命令显式提供的同名参数。Electron 从 44.4.5 升级并锁定至 44.5.0，同步工具链清单及 npm 锁文件；该版本修复了此参数在 Chromium portal 重构后失效的问题，参见 https://releases.electronjs.org/release/v44.5.0 。取消选择或返回空路径时不再尝试读取无效目录。
+
+新增平台及显式参数回归，传输界面覆盖取消、空结果后重新选择目录，Linux 打包窗口验收增加启动参数检查。Windows x64 本地 `npm run check` 通过（61 个文件 / 275 个用例、类型检查、语言资源及构建），3 项发布脚本测试通过，Electron 44.5.0 窗口验收及完整传输界面复测通过。首次隔离运行时验收在覆盖下载时超时，任务进入提交结果未知的冲突状态；使用更新后的常规依赖目录完整复测通过，首次失败原因尚未确认。当前机器没有 Linux 桌面，尚未实测 Linux 原生选择器；发布前需在 Linux 桌面验证目录弹窗、取消后再次选择、目录浏览及上传下载，不能将配置检查等同于原生弹窗验收。
+
+本地安装遇到编辑器占用 `default_app.asar`；在隔离目录安装并校验新运行时后，确认新旧被占用文件 SHA-256 相同，保留该文件并更新其余依赖。已确认安装包元数据及实际运行时均为 44.5.0，未结束编辑器进程。
+
+### 2026-11-06：0.0.37 发布准备
+
+版本、npm 锁文件、八语发布说明及手动发布表单同步至 0.0.37。新增 Linux 打包应用的真实原生目录选择器检查，使用 Xvfb 与 xdotool 验证窗口出现、取消后重新打开、选择临时目录及本地文件浏览；不替换系统对话框。Linux x64/ARM64 构建均必须通过该检查后才能上传并发布。它覆盖 X11/GTK，不代表 Wayland/KDE 及所有发行版已验收。
+
+本地完整检查再次通过（61 个测试文件 / 275 个用例、类型、语言资源、构建），3 项发布脚本测试及版本一致性检查通过。用户已要求发布到公开发布仓，使用现有手动发布流程构建并验收五个平台，发布安装包、校验清单及发布说明至 `codehubcloud/hornet-remote-suite-release`。

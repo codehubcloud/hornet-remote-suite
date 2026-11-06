@@ -318,6 +318,8 @@ macOS 解包目录为 `release/mac/` 或 `release/mac-arm64/`，Linux 为 `relea
 
 `test:titlebar:package` 检查透明 Logo、顶端合并菜单、主题与原生窗口按钮配色、拖动区域与菜单可点击区域、窄窗口安全布局及折叠行为。Windows/macOS 同时验证最大化、还原、最小化；Linux 无窗口管理器的 Xvfb 环境只验证窗口尺寸调整与菜单。全部使用临时用户目录。
 
+Linux 目录选择器另用 `xvfb-run -a npm run test:file-dialogs:package` 验收，需安装 `xdotool`。此检查不替换 Electron 对话框：确认真实系统目录窗口出现、取消后可以再次打开，并用键盘选择临时目录，再检查本地文件列表。它覆盖 Xvfb 下的原生 GTK 选择器；用户桌面的 Wayland、KDE 及其他发行版仍需分别验证。
+
 `test:terminal-tabs:package` 验证分屏标签直接位于窗格顶部、没有全局终端标签与窗格标题重复；覆盖两种方向、重命名、分隔条、文件栏显隐、目录跟随、工作台往返及合并/关闭，检查终端 DOM 实例与远端 Shell 不被重建。五个平台均在实际打包程序中执行。
 
 | 补充验收 | 关键覆盖 |

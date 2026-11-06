@@ -7,6 +7,7 @@ import { IdentityStore } from './identity-store';
 import { identitySchema } from '../../../packages/contracts/identities';
 import { app,BrowserWindow,dialog,clipboard,ClipboardItem,ipcMain,protocol,net,screen,nativeImage,type IpcMainInvokeEvent,type IpcMainEvent } from 'electron';
 import { FullscreenController } from './fullscreen';
+import { configureFileDialogs } from './file-dialogs';
 import { plainRtf } from './rtf';
 import { join,basename,resolve,sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -28,6 +29,7 @@ import { appInfo,checkUpdates,downloadUpdate,installUpdate,openHelpLink,openHelp
 import { RdpService, nativeCall } from '../../../services/native/host';
 import { rdpConfigSchema } from '../../../packages/contracts/native';
 const rdp=new RdpService();
+configureFileDialogs(app.commandLine);
 protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 if(process.env.HORNET_USER_DATA)app.setPath('userData',process.env.HORNET_USER_DATA);
 let window:BrowserWindow|undefined,backend:Backend,vault:Vault;
@@ -184,7 +186,7 @@ async function setupIpc(){
         case 'treeTransfer.discard':treeTransfers.discard('local-user',z.object({planId:z.string().uuid()}).strict().parse(m.payload).planId);data=null;break;
         case 'localFiles.choose':{
           const selected=await dialog.showOpenDialog(window!,{title:'选择本地文件工作目录',properties:['openDirectory']});
-          data=selected.canceled?null:await localFiles.choose('local-user',selected.filePaths[0]);break;
+          data=selected.canceled||!selected.filePaths[0]?null:await localFiles.choose('local-user',selected.filePaths[0]);break;
         }
         case 'localFiles.list':{const p=z.object({rootId:z.string().uuid(),path:z.string().max(4096)}).strict().parse(m.payload);data=await localFiles.list('local-user',p.rootId,p.path);break;}
         case 'localFiles.rename':{const p=z.object({rootId:z.string().uuid(),path:z.string().max(4096),name:z.string().min(1).max(255)}).strict().parse(m.payload);await localFiles.rename('local-user',p.rootId,p.path,p.name);data=null;break;}
