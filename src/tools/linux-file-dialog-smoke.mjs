@@ -20,12 +20,13 @@ try{
  await mkdir('test-results',{recursive:true});
  await xdo('--version');
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?['--no-sandbox']:['--no-sandbox','.'],env,timeout:60000});
+ app.process().stdout.on('data',chunk=>process.stdout.write(chunk));
  const page=await app.firstWindow();page.setDefaultTimeout(15000);
  await app.evaluate(({dialog})=>{const show=dialog.showOpenDialog.bind(dialog);dialog.showOpenDialog=async(...args)=>{const result=await show(...args);console.log('Native chooser response:',JSON.stringify(result));return result;};});
  await app.evaluate(({BrowserWindow,app})=>{BrowserWindow.getAllWindows()[0].show();if(app.commandLine.getSwitchValue('xdg-portal-required-version')!=='999')throw new Error('Local native picker was not configured before startup.');});
  await dismissStartupSessions(page);
  async function open(){
-  // Exercise the real IPC and OS dialog. Do not replace dialog.showOpenDialog.
+  // Exercise real IPC and the OS dialog without fabricating picker results.
   await page.evaluate(()=>{
    window.__nativePickerState='pending';window.__nativePickerResult=null;
    void window.hornet.localFiles.choose().then(value=>{window.__nativePickerResult=value;window.__nativePickerState='complete';},error=>{window.__nativePickerState=error.message;});
@@ -42,9 +43,14 @@ try{
  const picker=await open();await xdo('key','--window',picker,'--clearmodifiers','ctrl+l');
  await xdo('type','--window',picker,'--clearmodifiers','--delay','1',directory+'/');
  await run('scrot',[resolve('test-results/native-picker-location.png')],{timeout:10000}).catch(()=>{});
- // GTK may first navigate to the entered folder, then accept it on Enter.
+ const geometry=(await xdo('getwindowgeometry','--shell',picker)).stdout;
+ const width=Number(/^WIDTH=(\d+)$/m.exec(geometry)?.[1]),height=Number(/^HEIGHT=(\d+)$/m.exec(geometry)?.[1]);
+ expect(width).toBeGreaterThan(200);expect(height).toBeGreaterThan(200);
+ // In bare Xvfb, Enter can activate Cancel rather than the affirmative action.
+ // Click GTK's bottom-right Open button; the first click may navigate before
+ // the next accepts the folder. Check the returned directory, not just closing.
  for(let attempt=0;attempt<3;attempt++){
-  await xdo('key','--window',picker,'--clearmodifiers','Return');
+  await xdo('mousemove','--window',picker,String(width-48),String(height-24),'click','--clearmodifiers','1');
   try{await expect.poll(()=>page.evaluate(()=>window.__nativePickerState),{timeout:1500}).toBe('complete');break;}catch{if(attempt===2)throw new Error('Native directory chooser did not accept the selected folder.');}
  }
  const selected=await page.evaluate(()=>window.__nativePickerResult);
