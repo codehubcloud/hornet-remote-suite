@@ -17,7 +17,13 @@ try{
  const page=await app.firstWindow();await expect(page.locator('.app-shell')).toBeVisible();
  await new Promise((resolveProbe,reject)=>{
   const child=spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',resolve('tools/installer-smoke.ps1'),'-StartupProbeInstaller',resolve(installer),'-StartupProbeDirectory',join(data,'new-install','Hornet Remote Suite')],{stdio:'inherit',windowsHide:true});
-  child.once('error',reject);child.once('exit',code=>code===0?resolveProbe():reject(Error('Real installer startup probe failed: '+code)));
+  const timer=setTimeout(()=>{
+   console.error('Installer startup probe exceeded 150 seconds; stopping only its test process tree.');
+   const cleanup=spawn('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{stdio:'inherit',windowsHide:true});
+   cleanup.once('error',reject);cleanup.once('exit',()=>reject(Error('Real installer startup probe timed out.')));
+  },150000);
+  child.once('error',error=>{clearTimeout(timer);reject(error);});
+  child.once('exit',code=>{clearTimeout(timer);code===0?resolveProbe():reject(Error('Real installer startup probe failed: '+code));});
  });
  if(applicationProcess.exitCode!==null)throw Error('Cancelling setup closed the existing genuine app.');
  await expect(page.locator('.app-shell')).toBeVisible();

@@ -151,7 +151,10 @@ if ($StartupProbeInstaller) {
                 if ($text -match 'Files in Use|\u6b63\u5728\u4f7f\u7528\u7684\u6587\u4ef6') { $script:probeConfirmation = $window; return $true }
             }
             $false
-        } 'real installer startup confirmation without navigating any setup page' 30
+        # Cold PowerShell/CIM and WinForms initialization share this startup
+        # budget. CI observed Detect completing after 16 seconds, leaving less
+        # than 14 seconds for the separate Prompt process and its first paint.
+        } 'real installer startup confirmation without navigating any setup page' 90
         $snapshot=Join-Path $projectDirectory 'test-results\installer-files-in-use.png'
         New-Item -ItemType Directory -Path (Split-Path $snapshot -Parent) -Force | Out-Null
         [InstallerUI]::SaveWindow($script:probeConfirmation,$snapshot)
@@ -162,7 +165,11 @@ if ($StartupProbeInstaller) {
         if (Test-Path -LiteralPath $env:HORNET_INSTALLER_DIAGNOSTICS) { Get-Content -LiteralPath $env:HORNET_INSTALLER_DIAGNOSTICS | Write-Host }
         throw
     } finally {
-        $probe.Refresh();if (!$probe.HasExited) { Stop-Process -Id $probe.Id -Force }
+        $probe.Refresh();if (!$probe.HasExited) {
+            # NSIS launches PowerShell for its prompt. Stop the owned probe's
+            # whole tree on failure so an orphan dialog cannot retain CI pipes.
+            & (Join-Path $env:WINDIR 'System32\taskkill.exe') /PID $probe.Id /T /F | Out-Null
+        }
         Remove-Item -LiteralPath ($fixtureRoot + '.probe.log') -ErrorAction SilentlyContinue
         $env:HORNET_INSTALLER_DIAGNOSTICS = $previousDiagnostics
     }

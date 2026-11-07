@@ -784,3 +784,7 @@ Linux 客户端启动时，在 app.ready 前设置 `xdg-portal-required-version=
 提交 `5214b6a4732d321514125414a794f5cd422f6b6a` 的独立 Linux 验收 [42265612214](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42265612214) 成功：真实系统对话框返回 `canceled:false` 和所选临时目录，目录根路径、文件列表、再次读取及授权释放均通过。保留独立手动验收工作流与原生窗口截图，便于重复验证。
 
 同一提交的完整发布任务为 [42265623096](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42265623096)。截至最后一次成功读取状态，发布前 verify 全部通过，Linux x64/ARM64 打包应用的原生目录选择器检查均通过，五个平台其余安装包回归仍在进行。随后本机 DNS 查询及直接 IP 连接均超时，尚未核实最终任务状态、公开版本及附件；不能将此记录视为已成功公开发布。公开附件摘要验证脚本与下载页更新内容已准备在本地 `.tools/`，网络恢复后继续核对并更新记录。
+
+网络恢复后确认该轮 verify、macOS x64/ARM64 及 Linux x64/ARM64 均成功，Windows 在真实安装器启动检查中超时，公开发布未执行。日志显示 30 秒检查到期前独立 Prompt 进程刚进入初始化；失败后遗留 PowerShell 子进程，直到云端任务总时限才清理。验收脚本把真实提示等待调整到 90 秒，增加 150 秒外层硬上限及仅针对测试进程树的清理，继续要求正确的关闭确认框、取消退出码、真实应用保持运行和新目录无安装文件。
+
+本机从 0.0.37 源码和 Electron 44.5.0 在独立 `.cache/installer-startup-0037/` 重新生成 Windows 安装包，包内容审计及 `test:installer:startup` 均通过。JavaScript/PowerShell 语法检查及 3 项发布脚本测试通过。应用代码与已通过的四个平台产物一致，因此对同一发布提交单独重跑 Windows 构建及依赖的发布任务，保留其他已通过任务，未跳过验收。
