@@ -788,3 +788,7 @@ Linux 客户端启动时，在 app.ready 前设置 `xdg-portal-required-version=
 网络恢复后确认该轮 verify、macOS x64/ARM64 及 Linux x64/ARM64 均成功，Windows 在真实安装器启动检查中超时，公开发布未执行。日志显示 30 秒检查到期前独立 Prompt 进程刚进入初始化；失败后遗留 PowerShell 子进程，直到云端任务总时限才清理。验收脚本把真实提示等待调整到 90 秒，增加 150 秒外层硬上限及仅针对测试进程树的清理，继续要求正确的关闭确认框、取消退出码、真实应用保持运行和新目录无安装文件。
 
 本机从 0.0.37 源码和 Electron 44.5.0 在独立 `.cache/installer-startup-0037/` 重新生成 Windows 安装包，包内容审计及 `test:installer:startup` 均通过。JavaScript/PowerShell 语法检查及 3 项发布脚本测试通过。应用代码与已通过的四个平台产物一致，因此对同一发布提交单独重跑 Windows 构建及依赖的发布任务，保留其他已通过任务，未跳过验收。
+
+最终 [Actions 42265623096](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42265623096) 成功：verify、五个平台构建与安装包验收及 publish 全部通过，Windows 重试通过了原有真实安装器启动检查及其余完整验收，Linux x64/ARM64 均通过真实 GTK 目录窗口出现、取消重开、选择目录及文件浏览。公开安装包对应应用提交 `5214b6a4732d321514125414a794f5cd422f6b6a`；随后提交的安装器验收诊断与清理改进不改变应用载荷。
+
+[v0.0.37](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.37) 已公开并设为 latest。确认七个安装包、`SHA256SUMS` 和 `release-notes.json` 共九个非空附件；下载清单及八语说明，验证七个安装包的清单摘要均与 GitHub 附件 SHA-256 一致，两个说明附件自身的摘要也与 GitHub 一致，八语内容与源码完全匹配，公开正文为本次英文说明。公开发布仓下载页同步更新至 0.0.37，并读取远端内容核对一致。
