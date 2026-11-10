@@ -6,7 +6,11 @@ export { terminalPreferencesSchema } from '../../../packages/contracts/session-o
 
 export type TerminalPreferences=z.infer<typeof terminalPreferencesSchema>;
 export const terminalDefaults:TerminalPreferences={fontSize:14,font:'cascadia',theme:'hornet',scrollback:10000,cursorStyle:'block',cursorBlink:true};
-export const terminalFonts={cascadia:'Cascadia Code, Consolas, monospace',consolas:'Consolas, monospace',courier:'Courier New, monospace'};
+const monospaceFallback='"DejaVu Sans Mono", "Liberation Mono", Menlo, monospace';
+export const terminalFonts={cascadia:`"Cascadia Code", Consolas, ${monospaceFallback}`,consolas:`Consolas, ${monospaceFallback}`,courier:`"Courier New", ${monospaceFallback}`};
+// The DOM renderer clips each row. Leave room for underscores and descenders
+// with Linux fallback fonts, including at fractional display scaling.
+export const terminalLineHeight=1.2;
 const studioLightAnsi={black:'#000000',red:'#cd3131',green:'#107c10',yellow:'#795e26',blue:'#0451a5',magenta:'#bc05bc',cyan:'#0598bc',white:'#555555',brightBlack:'#666666',brightRed:'#cd3131',brightGreen:'#14ce14',brightYellow:'#b89500',brightBlue:'#0451a5',brightMagenta:'#bc05bc',brightCyan:'#0598bc',brightWhite:'#a5a5a5'};
 const studioDarkAnsi={black:'#000000',red:'#cd3131',green:'#0dbc79',yellow:'#e5e510',blue:'#2472c8',magenta:'#bc3fbc',cyan:'#11a8cd',white:'#e5e5e5',brightBlack:'#666666',brightRed:'#f14c4c',brightGreen:'#23d18b',brightYellow:'#f5f543',brightBlue:'#3b8eea',brightMagenta:'#d670d6',brightCyan:'#29b8db',brightWhite:'#ffffff'};
 export const terminalThemes={

@@ -1,7 +1,7 @@
 import { useEffect,useRef,useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import type { TerminalRecording } from '../../../packages/contracts/terminal-recording';
-import { useTerminalPreferences,terminalThemes,terminalFonts } from './terminal-preferences';
+import { useTerminalPreferences,terminalThemes,terminalFonts,terminalLineHeight } from './terminal-preferences';
 import { t } from './i18n';
 
 export function RecordingPlayback({recording,close}:{recording:TerminalRecording;close:()=>void}){
@@ -10,7 +10,7 @@ export function RecordingPlayback({recording,close}:{recording:TerminalRecording
  const position=useRef(0);
  useEffect(()=>{
   const prefs=useTerminalPreferences.getState().value;
-  const term=new Terminal({cols:recording.header.cols,rows:recording.header.rows,disableStdin:true,cursorBlink:false,fontSize:prefs.fontSize,fontFamily:terminalFonts[prefs.font],theme:terminalThemes[prefs.theme],scrollback:prefs.scrollback,allowProposedApi:false});
+  const term=new Terminal({cols:recording.header.cols,rows:recording.header.rows,disableStdin:true,cursorBlink:false,fontSize:prefs.fontSize,fontFamily:terminalFonts[prefs.font],lineHeight:terminalLineHeight,theme:terminalThemes[prefs.theme],scrollback:prefs.scrollback,allowProposedApi:false});
   term.open(element.current!);
   // No input listener, remote connection, clipboard handler or URL opener is installed.
   let disposed=false,index=0,epoch=0,appliedEpoch=0,target=0,pumping=false;

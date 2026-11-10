@@ -792,3 +792,13 @@ Linux 客户端启动时，在 app.ready 前设置 `xdg-portal-required-version=
 最终 [Actions 42265623096](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42265623096) 成功：verify、五个平台构建与安装包验收及 publish 全部通过，Windows 重试通过了原有真实安装器启动检查及其余完整验收，Linux x64/ARM64 均通过真实 GTK 目录窗口出现、取消重开、选择目录及文件浏览。公开安装包对应应用提交 `5214b6a4732d321514125414a794f5cd422f6b6a`；随后提交的安装器验收诊断与清理改进不改变应用载荷。
 
 [v0.0.37](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.37) 已公开并设为 latest。确认七个安装包、`SHA256SUMS` 和 `release-notes.json` 共九个非空附件；下载清单及八语说明，验证七个安装包的清单摘要均与 GitHub 附件 SHA-256 一致，两个说明附件自身的摘要也与 GitHub 一致，八语内容与源码完全匹配，公开正文为本次英文说明。公开发布仓下载页同步更新至 0.0.37，并读取远端内容核对一致。
+
+### 2026-11-10：Linux 下划线显示与本地终端修复（未发布）
+
+终端与离线回放共用 1.2 行高，为 DOM 渲染器逐行裁剪预留下降部空间；字体回退补充 DejaVu Sans Mono、Liberation Mono 和 Menlo。Linux/macOS 本地终端检测已安装且可执行的 Bash、Zsh、Fish、sh，优先当前用户 SHELL，以交互模式运行 Unix PTY；Windows 保留 ConPTY。对话框、LOCAL 会话属性与新终端组使用实际检测结果，复制本地标签保留原 Shell、目录及 WSL 分发配置。
+
+Windows 本机 npm run check 通过：62 个文件，280 项通过、1 项 Unix 原生集成测试按平台跳过；类型、语言资源与构建通过。test:device-terminals 通过真实 PowerShell/CMD、中文、独立会话、分屏、持续日志和进程清理。test:local-terminal 通过不可用历史 Shell 的自动回退、目录校验和真实 PTY 输出。test:terminal-rendering 通过三种字体、四种字号、三种实际显示缩放下普通及粗体下划线的像素检查。首次像素脚本使用页面缩放时截图裁剪坐标偏移，改用 Electron 实际显示缩放后验证通过；未放宽像素断言。新增入口脚本的标签定位和输入序列假设在调试后改为按可访问角色定位并通过既有终端命令入口发送。
+
+test:terminal-tabs 另通过标签组、两种分屏方向、Ctrl+滚轮局部字号、远端 PTY 尺寸同步及终端实例保持检查。
+
+新增真实 Unix PTY 集成用例与独立手动工作流 .github/workflows/linux-terminals.yml，覆盖 Linux Shell 启动、中文及下划线、目录、尺寸、会话独立退出、桌面对话框与字体像素。当前机器没有 Linux/macOS 原生环境，本次没有执行该工作流，也未制作或发布新版本安装包，不能把 Windows 及平台模拟结果视为 Linux/macOS 真机验收。

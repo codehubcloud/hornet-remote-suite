@@ -162,7 +162,7 @@ async function dispatch(m:Message):Promise<unknown>{
       {id:'rlogin',name:'RLOGIN terminal',state:'available',reason:'RFC 1282 terminal over TCP; requires server-side trust, sends data in plaintext, has no password authentication or file transfer'},
       {id:'mosh',name:'Mosh terminal',state:moshExecutable()?'available':'unavailable',reason:'Uses the installed Mosh client and the remote mosh-server; authentication is interactive through SSH and remote file management is not provided'},
       {id:'wsl',name:'Windows Subsystem for Linux',state:localShells().some(shell=>shell.id==='wsl')?'available':'unavailable',reason:'Runs installed Linux distributions through Windows ConPTY; optional distribution and Linux working directory are supported'},
-      {id:'local',name:'本地 PowerShell / CMD',state:localShells().length?'available':'unavailable',reason:'Windows ConPTY 交互终端、窗口尺寸、分屏和持续日志；文件菜单打开'},
+      {id:'local',name:'本地终端',state:localShells().length?'available':'unavailable',reason:'本地交互终端、窗口尺寸、分屏和持续日志；文件菜单打开'},
       {id:'serial',name:'串口终端',state:'requires-setup',reason:'COM 端口枚举、波特率/校验位/流控、多编码、脚本与日志；需要可用串口设备'},
       {id:'ftp',name:'FTP / FTPS',state:'available',reason:'被动模式、显式/隐式 TLS、二进制/ASCII/自动模式、FTP 命令、同步浏览与预订；普通文件 SHA-256 校验，不支持 FTP 目录同步、在线编辑或权限修改'},
       {id:'s3',name:'AWS S3 object storage',state:'available',reason:'Bucket/object browsing, create empty folders, UTF-8 preview/edit, verified upload/download and object rename/delete; requires bucket-scoped IAM access keys; POSIX permissions and folder rename are unsupported'},

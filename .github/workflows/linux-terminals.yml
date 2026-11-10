@@ -1,0 +1,38 @@
+name: Verify Linux terminals
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux-terminals:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y build-essential python3 libgtk-3-0 libnss3 libasound2-dev xvfb fonts-dejavu-core fonts-liberation
+      - run: npm ci
+      - run: npm rebuild node-pty
+      - run: npm run prepare:runtime
+      - run: npm run typecheck && npm run test:locales
+      - run: npx vitest run tests/unit/local-terminal.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
+      - run: npm run build
+      - name: Check plain and bold underscore pixels
+        run: xvfb-run -a npm run test:terminal-rendering
+      - name: Open a real Linux terminal through the desktop dialog
+        run: xvfb-run -a npm run test:local-terminal
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linux-terminal-screenshots
+          path: src/test-results/*terminal*.png
+          if-no-files-found: ignore

@@ -12,7 +12,7 @@ export function DeviceTerminalDialog({kind,close}:{kind:'local'|'serial';close:(
  const [shells,setShells]=useState<{id:LocalTerminalConfig['shell'];name:string}[]>([]),[ports,setPorts]=useState<SerialDevice[]>([]);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
  async function refresh(){setLoading(true);setError('');try{setPorts(await window.hornet.serialTerminal.list());}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setLoading(false);}}
- useEffect(()=>{let cancelled=false;const load=kind==='local'?window.hornet.localTerminal.shells().then(value=>{if(!cancelled)setShells(value);}):window.hornet.serialTerminal.list().then(value=>{if(!cancelled)setPorts(value);});void load.catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:String(e));}).finally(()=>{if(!cancelled)setLoading(false);});return()=>{cancelled=true;};},[kind]);
+ useEffect(()=>{let cancelled=false;const load=kind==='local'?window.hornet.localTerminal.shells().then(value=>{if(!cancelled){setShells(value);setLocal(current=>value.length&&!value.some(shell=>shell.id===current.shell)?{...current,shell:value[0].id,distribution:undefined}:current);}}):window.hornet.serialTerminal.list().then(value=>{if(!cancelled)setPorts(value);});void load.catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:String(e));}).finally(()=>{if(!cancelled)setLoading(false);});return()=>{cancelled=true;};},[kind]);
  async function submit(){setBusy(true);setError('');try{
   const config=kind==='local'?localTerminalSchema.parse(local):serialTerminalSchema.parse(serial);
   const session=kind==='local'?await window.hornet.localTerminal.open(config as LocalTerminalConfig):await window.hornet.serialTerminal.open(config as SerialTerminalConfig);
@@ -25,8 +25,8 @@ export function DeviceTerminalDialog({kind,close}:{kind:'local'|'serial';close:(
   {kind==='local'?<>
    <label>{tr("本地 Shell")}<select value={local.shell} onChange={e=>setLocal({...local,shell:e.target.value as LocalTerminalConfig['shell']})}>{shells.map(shell=><option key={shell.id} value={shell.id}>{tr(shell.name)}</option>)}</select></label>
    <label>{tr("起始目录")}<input placeholder={tr("留空使用当前用户目录")} value={local.cwd??''} onChange={e=>setLocal({...local,cwd:e.target.value})}/></label>
-   <p className="muted">{tr("使用当前 Windows 账户启动独立交互终端。关闭标签会结束此终端及其控制台进程；不会加载 PowerShell 配置文件或 CMD AutoRun。")}</p>
-   {!loading&&!shells.length&&<p role="status">{tr("未找到可用的 Windows ConPTY Shell。")}</p>}
+   <p className="muted">{tr("使用当前系统账户启动独立交互终端。关闭标签会结束此终端。")}{['powershell','cmd','wsl'].includes(local.shell)&&tr("不会加载 PowerShell 配置文件或 CMD AutoRun。")}</p>
+   {!loading&&!shells.length&&<p role="status">{tr("未找到可用的本地 Shell。")}</p>}
   </>:<>
    <div className="serial-port-row"><label>{tr("串口端口")}<input required list="hornet-serial-ports" pattern="[Cc][Oo][Mm][1-9][0-9]{0,4}" value={serial.path} onChange={e=>setSerial({...serial,path:e.target.value.toUpperCase()})}/><datalist id="hornet-serial-ports">{ports.map(port=><option key={port.path} value={port.path}>{port.manufacturer??tr("串口设备")}</option>)}</datalist></label><button type="button" onClick={()=>void refresh()}>{tr("刷新端口")}</button></div>
    <p className="muted">{ports.length?tr("检测到：")+ports.map(p=>p.path+(p.manufacturer?'（'+p.manufacturer+'）':'')).join('、'):tr("未检测到端口，可手动输入 COM 编号。")}</p>

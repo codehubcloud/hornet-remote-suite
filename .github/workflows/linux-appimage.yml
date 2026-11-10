@@ -1,0 +1,75 @@
+name: Build Linux x86_64 AppImage
+
+on:
+  push:
+    branches: ['build/linux-appimage-0.0.37-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: src
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+      - name: Install native build, packaging and desktop test dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3 libarchive-tools libfuse2 libgtk-3-0 libnss3 libasound2-dev xvfb fonts-dejavu-core fonts-liberation
+      - name: Check the requested platform and version
+        run: node -e "if(process.platform!=='linux'||process.arch!=='x64'||require('./package.json').version!=='0.0.37')throw Error('Expected Linux x64 version 0.0.37')"
+      - run: npm ci
+      - run: npm rebuild node-pty
+      - run: npm run prepare:runtime
+      - run: npm run typecheck && npm run test:locales
+      - name: Test Unix PTY startup, resize, UTF-8 and independent lifecycle
+        run: npx --no-install vitest run tests/unit/local-terminal.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
+      - run: npm run build:release
+      - name: Check underscore pixels using Linux fonts at three display scales
+        run: xvfb-run -a npm run test:terminal-rendering
+      - name: Build the requested AppImage without publishing
+        run: npx --no-install electron-builder --config electron-builder.cjs --linux AppImage --x64 --publish never -c.artifactName='Hornet-Remote-Suite-${version}-linux-x86_64.${ext}'
+      - name: Extract the exact AppImage for runtime verification
+        run: |
+          mkdir -p release/appimage-check
+          cd release/appimage-check
+          ../Hornet-Remote-Suite-0.0.37-linux-x86_64.AppImage --appimage-extract > /dev/null
+      - name: Test the AppImage application, storage, SSH and SFTP
+        env:
+          HORNET_PACKAGED_EXECUTABLE: '${{ github.workspace }}/src/release/appimage-check/squashfs-root/hornet-remote-suite'
+        run: xvfb-run -a npm run test:package
+      - name: Open a real local Linux shell from the AppImage application
+        env:
+          HORNET_PACKAGED_EXECUTABLE: '${{ github.workspace }}/src/release/appimage-check/squashfs-root/hornet-remote-suite'
+        run: xvfb-run -a npm run test:local-terminal
+      - name: Record the AppImage checksum
+        run: |
+          cd release
+          sha256sum Hornet-Remote-Suite-0.0.37-linux-x86_64.AppImage > Hornet-Remote-Suite-0.0.37-linux-x86_64.AppImage.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Hornet-Remote-Suite-0.0.37-linux-x86_64
+          path: |
+            src/release/Hornet-Remote-Suite-0.0.37-linux-x86_64.AppImage
+            src/release/Hornet-Remote-Suite-0.0.37-linux-x86_64.AppImage.sha256
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linux-appimage-test-screenshots
+          path: src/test-results/*terminal*.png
+          if-no-files-found: ignore

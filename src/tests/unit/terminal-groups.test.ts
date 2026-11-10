@@ -1,5 +1,5 @@
 import { afterEach,it,expect,vi } from 'vitest';
-import { useStore,closeTerminalView,type View } from '../../apps/desktop/renderer/store';
+import { useStore,closeTerminalView,addDeviceView,duplicateTerminal,newTerminalGroup,type View } from '../../apps/desktop/renderer/store';
 import { tabGroup } from '../../apps/desktop/renderer/terminal-tabs';
 import { layoutRects } from '../../apps/desktop/renderer/terminal-layout';
 const view=(id:string):View=>({id,kind:'terminal',connectionId:'shared',terminalId:id,generation:1,profile:{profileId:'fixture',name:id,host:'localhost',port:22,username:'test',group:'',authType:'password',revision:1}});
@@ -19,4 +19,17 @@ it('protects locked tabs from close requests, including batch callers',async()=>
 it('opens independent blank tabs and replaces the active one in its original group when connecting',()=>{
  const s=useStore.getState();s.addView(view('a'));s.addView(view('b'));s.tileTerminals('vertical');s.setActive('b');s.newTab();const blank=useStore.getState().active;s.newTab();
  expect(useStore.getState().blankTabs).toHaveLength(2);s.addView(view('c'));const state=useStore.getState();expect(state.blankTabs).toEqual([blank]);expect(tabGroup(state.views[2])).toBe('b');expect([...layoutRects(state.terminalLayout!).panes.keys()]).toEqual(['a','c']);
+});
+it('preserves Unix and WSL local shell configuration when duplicating a tab',async()=>{
+ for(const config of [{shell:'bash' as const,cwd:'/work_with_underscores',cols:100,rows:30},{shell:'wsl' as const,distribution:'Ubuntu',cwd:'~/project',cols:80,rows:24}]){
+  const session={terminalId:config.shell,connectionId:config.shell,generation:1,name:config.shell,address:config.cwd,source:'local' as const,localConfig:config};
+  const open=vi.fn(async()=>({...session,terminalId:config.shell+'-copy'}));vi.stubGlobal('window',{hornet:{localTerminal:{open}}});
+  addDeviceView(session);await duplicateTerminal(useStore.getState().active);expect(open).toHaveBeenCalledWith(config);
+ }
+});
+it('selects an installed shell when opening a local terminal for a new split',async()=>{
+ const open=vi.fn(async()=>({terminalId:'local',connectionId:'local',generation:1,name:'Bash',address:'/home/user',source:'local' as const}));
+ vi.stubGlobal('window',{hornet:{localTerminal:{shells:async()=>[{id:'bash',name:'Bash',path:'/bin/bash'}],open}}});
+ useStore.getState().addView(view('remote'));await newTerminalGroup('remote','vertical');
+ expect(open).toHaveBeenCalledWith({shell:'bash',cols:120,rows:36});expect(layoutRects(useStore.getState().terminalLayout!).panes.size).toBe(2);
 });

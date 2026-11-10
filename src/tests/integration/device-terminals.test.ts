@@ -3,7 +3,7 @@ import { SerialPortMock } from 'serialport';
 const MockBinding=SerialPortMock.binding;
 import { DeviceTerminals } from '../../services/terminal/devices';
 import { openSerial } from '../../services/terminal/serial';
-import { openLocal } from '../../services/terminal/local';
+import { localShells,openLocal } from '../../services/terminal/local';
 import type { SerialTerminalConfig } from '../../packages/contracts/device-terminal';
 import type { HornetEvent } from '../../packages/contracts';
 import { mkdtemp,rm,realpath } from 'node:fs/promises';
@@ -37,5 +37,20 @@ it.skipIf(process.platform!=='win32')('runs real ConPTY shells, reports dimensio
   terminals.write('a',cmd.terminalId,1,1,'exit\r');await wait(()=>!terminals.has(cmd.terminalId));expect(terminals.has(ps.terminalId)).toBe(true);
   terminals.write('a',ps.terminalId,1,2,"Write-Output ('STILL_'+'RUNNING')\r");await wait(()=>output(ps.terminalId).includes('STILL_RUNNING'));await terminals.close('a',ps.terminalId);expect(terminals.has(ps.terminalId)).toBe(false);
   await expect(openLocal(terminals,'a',{shell:'cmd',cwd:join(directory,'missing'),cols:80,rows:24})).rejects.toThrow('绝对目录');
+ }finally{await terminals.stop();await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+});
+it.skipIf(!['linux','darwin'].includes(process.platform))('runs an interactive Unix PTY with UTF-8, underscores, resize and independent lifecycle',async()=>{
+ const directory=await realpath(await mkdtemp(join(tmpdir(),'hornet-local-'))),events:HornetEvent[]=[];
+ const terminals=new DeviceTerminals((_owner,e)=>{events.push(e);if(e.type==='terminal.data')queueMicrotask(()=>{try{terminals.ack('a',e.terminalId,e.seq);}catch{}});});
+ const output=(id:string)=>Buffer.concat(events.filter((e):e is Extract<HornetEvent,{type:'terminal.data'}>=>e.type==='terminal.data'&&e.terminalId===id).map(e=>Buffer.from(e.data))).toString();
+ try{
+  const shell=localShells().find(shell=>shell.id==='bash')??localShells().find(shell=>shell.id==='sh');expect(shell).toBeDefined();
+  const first=await openLocal(terminals,'a',{shell:shell!.id,cwd:directory,cols:80,rows:24}),second=await openLocal(terminals,'a',{shell:shell!.id,cwd:directory,cols:80,rows:24});
+  terminals.attach('a',first.terminalId);terminals.attach('a',second.terminalId);
+  terminals.resize('a',first.terminalId,1,101,35);terminals.write('a',first.terminalId,1,1,"printf 'HORNET_%s\\n' 'hello_world_中文'; pwd; stty size\r");
+  await wait(()=>output(first.terminalId).includes('HORNET_hello_world_中文')&&output(first.terminalId).includes('35 101'));
+  expect(output(first.terminalId)).toContain(directory);expect(output(second.terminalId)).not.toContain('HORNET_hello_world_中文');
+  terminals.write('a',first.terminalId,1,2,'exit\r');await wait(()=>!terminals.has(first.terminalId));expect(terminals.has(second.terminalId)).toBe(true);
+  terminals.write('a',second.terminalId,1,1,"printf 'STILL_%s\\n' 'RUNNING'\r");await wait(()=>output(second.terminalId).includes('STILL_RUNNING'));
  }finally{await terminals.stop();await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
 });

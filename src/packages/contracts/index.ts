@@ -2,7 +2,7 @@ import { remoteSystemSchema } from './remote-system';
 import type { ManagedKey,IdentityConfig,KnownHost } from './identities';
 import { terminalEncodingSchema,type TerminalEncoding } from './terminal-encoding';
 import type { TerminalRecording } from './terminal-recording';
-import { localTerminalSchema,serialTerminalSchema,type LocalTerminalConfig,type SerialTerminalConfig,type DeviceTerminal,type SerialDevice } from './device-terminal';
+import { localTerminalSchema,serialTerminalSchema,type LocalTerminalConfig,type LocalShell,type SerialTerminalConfig,type DeviceTerminal,type SerialDevice } from './device-terminal';
 import type { TreeRequest,TreePreview,TreeResult } from './file-tree';
 import type { TerminalLog,TerminalLogFormat } from './terminal-log';
 import type { LocalDirectory } from './local-files';
@@ -165,7 +165,7 @@ export interface HornetApi {
  help:{info():Promise<import('./help').AppInfo>;checkUpdates():Promise<import('./help').UpdateInfo>;downloadUpdate():Promise<import('./help').UpdateDownload>;installUpdate():Promise<void>;openLink(link:import('./help').HelpLink):Promise<void>;openPdf(language:string):Promise<void>};
  windowChrome:{toggleFullscreen:()=>Promise<void>;getFullscreen:()=>Promise<boolean>;setFullscreen:(value:boolean)=>Promise<void>;onFullscreen:(listener:(value:boolean)=>void)=>()=>void;platform:string;setColors:(colors:{color:string;symbolColor:string})=>Promise<void>;onContextMenu:(listener:(point:{x:number;y:number})=>void)=>()=>void};
  clipboard:{writeRtf:(text:string)=>Promise<void>;read:()=>Promise<string>;write:(text:string)=>Promise<void>};
-  localTerminal:{shells():Promise<{id:'powershell'|'cmd'|'wsl';name:string;path:string}[]>;open(config:LocalTerminalConfig):Promise<DeviceTerminal>};
+  localTerminal:{shells():Promise<LocalShell[]>;open(config:LocalTerminalConfig):Promise<DeviceTerminal>};
   serialTerminal:{list():Promise<SerialDevice[]>;open(config:SerialTerminalConfig):Promise<DeviceTerminal>};
   terminalLogs:{openRecording(id?:string):Promise<TerminalRecording|null>;start(terminalId:string,format:TerminalLogFormat):Promise<TerminalLog|null>;stop(id:string):Promise<TerminalLog>;list():Promise<TerminalLog[]>};
   telnet:{open(profileId:string,cols:number,rows:number):Promise<{terminalId:string;connectionId:string;generation:number}>};

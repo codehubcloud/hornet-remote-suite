@@ -27,6 +27,8 @@
     "test:session-confirm": "node tools/session-confirm-smoke.mjs",
     "test:telnet-logs": "node tools/telnet-logs-smoke.mjs",
     "test:device-terminals": "node tools/device-terminals-smoke.mjs",
+    "test:terminal-rendering": "node tools/terminal-rendering-smoke.mjs",
+    "test:local-terminal": "node tools/local-terminal-smoke.mjs",
     "test:workspace-navigation": "node tools/workspace-navigation-smoke.mjs",
     "test:appearance": "node tools/appearance-smoke.mjs",
     "test:locales": "node tools/check-locales.mjs",

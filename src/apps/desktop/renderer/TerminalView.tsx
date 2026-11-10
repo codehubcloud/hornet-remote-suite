@@ -10,7 +10,7 @@ import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { SearchAddon } from '@xterm/addon-search';
 import { FitAddon } from '@xterm/addon-fit';
-import { terminalAction,terminalFonts,terminalThemes,useTerminalPreferences,type TerminalAction } from './terminal-preferences';
+import { terminalAction,terminalFonts,terminalLineHeight,terminalThemes,useTerminalPreferences,type TerminalAction } from './terminal-preferences';
 import { TerminalContextMenu,type TerminalContextAction } from './TerminalContextMenu';
 import { isTerminalClosed,reconnectView,useStore,type View } from './store';
 export function TerminalView({view,searchRequested=0}:{view:View;searchRequested?:number}){
@@ -40,7 +40,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
   if(!element.current)return;
   const id=view.terminalId??view.id;
   const prefs=preferences;
-  const term=new Terminal({disableStdin:!!view.connectionAttempt,cursorBlink:!view.connectionAttempt&&prefs.cursorBlink,cursorStyle:prefs.cursorStyle,fontSize:fontSizeRef.current,fontFamily:terminalFonts[prefs.font],scrollback:prefs.scrollback,theme:terminalThemes[prefs.theme],allowProposedApi:true});
+  const term=new Terminal({disableStdin:!!view.connectionAttempt,cursorBlink:!view.connectionAttempt&&prefs.cursorBlink,cursorStyle:prefs.cursorStyle,fontSize:fontSizeRef.current,fontFamily:terminalFonts[prefs.font],lineHeight:terminalLineHeight,scrollback:prefs.scrollback,theme:terminalThemes[prefs.theme],allowProposedApi:true});
   const fit=new FitAddon();term.loadAddon(fit);term.open(element.current);
   terminal.current=term;const addon=new SearchAddon();term.loadAddon(addon);search.current=addon;
   const stopHighlights=installHighlights(term),triggers=new TerminalTriggers();

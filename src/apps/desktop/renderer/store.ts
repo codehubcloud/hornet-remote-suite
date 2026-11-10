@@ -121,7 +121,7 @@ async function createRemoteView(profile:Profile,kind:'terminal'|'files',options:
  }
  if(profile.protocol==='local'){
   if(kind!=='terminal')throw new Error('LOCAL does not provide remote files.');
-  const config=localTerminalSchema.parse(profile.session?.device&&'shell' in profile.session.device?profile.session.device:{shell:'powershell',cwd:'',cols:120,rows:36});
+  const config=localTerminalSchema.parse(profile.session?.device&&'shell' in profile.session.device?profile.session.device:await defaultLocalConfig());
   const device=await api.localTerminal.open(config);return {id:crypto.randomUUID(),kind,profile,...device,terminalIds:[device.terminalId]};
  }
  if(profile.protocol==='serial'){
@@ -168,7 +168,7 @@ export async function closeTerminalView(id:string):Promise<boolean>{
 export async function closeTerminalTabs(ids:string[]){for(const id of ids)if(!await closeTerminalView(id))return false;return true;}
 export async function duplicateTerminal(id:string,channel=false){
  const s=useStore.getState(),view=s.views.find(v=>v.id===id&&v.kind==='terminal');if(!view)return;
- if(view.source==='local'){addDeviceView(await window.hornet.localTerminal.open({shell:/CMD/i.test(view.profile.name)?'cmd':'powershell',cwd:view.profile.host,cols:120,rows:36}),tabGroup(view));return;}
+ if(view.source==='local'){const config=view.profile.session?.device&&'shell' in view.profile.session.device?view.profile.session.device:{...await defaultLocalConfig(),cwd:view.profile.host};addDeviceView(await window.hornet.localTerminal.open(config),tabGroup(view));return;}
  if(view.source)return;
  if(channel&&(view.profile.protocol&&view.profile.protocol!=='ssh'||isTerminalClosed(view,s)))return;
  const next=await createRemoteView(view.profile,'terminal',channel?{connectionId:view.connectionId}:{fresh:true});
@@ -177,7 +177,7 @@ export async function duplicateTerminal(id:string,channel=false){
 export async function newTerminalGroup(id:string,axis:'horizontal'|'vertical'){
  const s=useStore.getState(),view=s.views.find(v=>v.id===id&&v.kind==='terminal');if(!view)return;
  if(s.views.some(v=>v.kind==='terminal'&&v.id!==id&&tabGroup(v)===tabGroup(view))){s.createTabGroup(id,axis);return;}
- const session=await window.hornet.localTerminal.open({shell:'powershell',cols:120,rows:36});
+ const session=await window.hornet.localTerminal.open(await defaultLocalConfig());
  addDeviceView(session,tabGroup(view));const next=useStore.getState().views.find(v=>v.terminalId===session.terminalId);
  if(next)useStore.getState().createTabGroup(next.id,axis);
 }
@@ -205,7 +205,12 @@ export async function disconnectView(id:string){
 }
 
 export const hasRemoteFiles=(view:View)=>!view.connectionAttempt&&!view.source&&!view.profile.session?.mosh&&((view.profile.protocol??'ssh')==='ssh'||view.profile.protocol==='ftp');
+async function defaultLocalConfig():Promise<LocalTerminalConfig>{
+ const [shell]=await window.hornet.localTerminal.shells();
+ if(!shell)throw new Error(tr('未找到可用的本地 Shell。'));
+ return {shell:shell.id,cols:120,rows:36};
+}
 export function addDeviceView(session:DeviceTerminal,tabGroupId?:string){
- const profile:Profile={profileId:session.connectionId,name:session.name,host:session.address,port:0,username:'',group:'',authType:'password',revision:0};
+ const profile:Profile={profileId:session.connectionId,name:session.name,host:session.address,port:0,username:'',group:'',authType:'password',revision:0,...(session.localConfig?{session:{device:session.localConfig}}:{})};
  useStore.getState().addView({id:crypto.randomUUID(),kind:'terminal',profile,...session,tabGroupId,terminalIds:[session.terminalId]});
 }

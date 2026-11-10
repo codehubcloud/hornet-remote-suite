@@ -1173,4 +1173,8 @@ export const english:Record<string,string> = {
 "您已连接到 {address}。\n您要断开并关闭这个标签吗？":"You are connected to {address}.\nDo you want to disconnect and close this tab?",
   "清除此条记录": "Clear this record",
   "清除传输历史": "Clear transfer history",
+  "使用当前系统账户启动独立交互终端。关闭标签会结束此终端。": "Starts an independent interactive terminal as the current system user. Closing the tab ends the terminal.",
+  "不会加载 PowerShell 配置文件或 CMD AutoRun。": "PowerShell profiles and CMD AutoRun are not loaded.",
+  "未找到可用的本地 Shell。": "No available local shell was found.",
+  "本地交互终端、窗口尺寸、分屏和持续日志；文件菜单打开": "Interactive local terminals, window sizing, splits and continuous logs; open from the File menu",
 };
