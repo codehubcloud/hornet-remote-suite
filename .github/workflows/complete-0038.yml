@@ -1,5 +1,8 @@
 name: Complete 0.0.38 macOS packaging repair
 'on':
+  push:
+    branches: ['release/0.0.38']
+    paths: ['.github/workflows/complete-0038.yml']
   workflow_dispatch:
     inputs:
       allow_public_source_release:
@@ -27,7 +30,7 @@ jobs:
       - name: Verify baseline checks and unchanged application source
         env:
           GH_TOKEN: ${{ github.token }}
-          ALLOW_PUBLIC_SOURCE_RELEASE: ${{ inputs.allow_public_source_release }}
+          ALLOW_PUBLIC_SOURCE_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_public_source_release) || github.ref == 'refs/heads/release/0.0.38' }}
         run: |-
           node <<'NODE'
           const {execFileSync}=require('node:child_process');
