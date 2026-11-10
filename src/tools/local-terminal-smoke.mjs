@@ -11,6 +11,7 @@ const executable=process.env.HORNET_PACKAGED_EXECUTABLE;
 let app;
 try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});const page=await app.firstWindow();await dismissStartupSessions(page);page.setDefaultTimeout(20000);
+ await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.webContents.setBackgroundThrottling(false);window.showInactive();}});
  // Simulate settings retained from another OS. An unavailable saved choice
  // must be replaced by a detected shell so the Open button is usable.
  await page.evaluate(shell=>localStorage.setItem('hornet.localTerminal',JSON.stringify({shell,cols:120,rows:36})),process.platform==='win32'?'bash':'powershell');
