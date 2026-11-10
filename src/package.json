@@ -6,11 +6,12 @@
   "main": "dist/main.cjs",
   "scripts": {
     "build": "node tools/build.mjs",
-    "prepare:runtime": "node node_modules/electron/install.js",
+    "prepare:runtime": "node tools/prepare-native.mjs && node node_modules/electron/install.js",
     "prepare:icons": "node tools/prepare-icons.mjs",
     "start": "node tools/start.mjs",
     "dev": "npm run build && node tools/start.mjs",
     "typecheck": "tsc --noEmit",
+    "pretest": "node tools/prepare-native.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm run test:locales && npm test && npm run build",

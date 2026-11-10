@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import './prepare-native.mjs';
 import { build as viteBuild } from 'vite';
 import { mkdir, writeFile, readFile,copyFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
