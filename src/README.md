@@ -276,7 +276,7 @@ SSH 或 Telnet 终端激活后，在“编辑”菜单选择“开始持续文�
 
 验证：`npm run test:device-terminals`。本地终端使用真实 PowerShell/CMD；串口收发使用 SerialPortMock 独立夹具，桌面只枚举端口，不向物理设备发送数据。原生依赖和 ConPTY 运行文件需要随 node_modules 保持完整；不应只复制 dist 目录。第三方依据与许可证见 [node-pty 官方仓库](https://github.com/microsoft/node-pty)、[SerialPort 官方接口](https://serialport.io/docs/api-serialport/) 及安装包内 LICENSE。
 
-跨平台本地终端入口验证：`npm run test:local-terminal`，覆盖 Shell 检测、不可用历史选择的回退、目录校验和真实 PTY 输出。`npm run test:terminal-rendering` 检查三种字体、四种字号及 100%/125%/150% 显示缩放下普通与粗体下划线的实际像素。Linux 可在 Xvfb 下运行这两项；独立手动工作流见 `.github/workflows/linux-terminals.yml`。本次本机验证为 Windows，Linux/macOS 原生结果需在对应系统运行确认。
+跨平台本地终端入口验证：`npm run test:local-terminal`，覆盖 Shell 检测、不可用历史选择的回退、目录校验和真实 PTY 输出。`npm run test:terminal-rendering` 检查三种字体、四种字号及 100%/125%/150% 显示缩放下普通与粗体下划线的实际像素。Linux 可在 Xvfb 下运行这两项；独立手动工作流见 `.github/workflows/linux-terminals.yml`。Windows 本机与 Linux/macOS CI 已完成真实 PTY、标签排序及打包程序入口验证；构建任务和验收范围见 VALIDATION.md。
 
 
 ## 紧凑工作区入口

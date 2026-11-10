@@ -818,3 +818,13 @@ test:terminal-tabs 另通过标签组、两种分屏方向、Ctrl+滚轮局部�
 第二轮任务 https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42776242949 的 verify 通过；Mac ARM64 的驱动级 PTY、打包应用、剪贴板、分屏与拖动排序均通过，但打包后的本地 Shell 报 IPC004。检查 node-pty 的实际编译代码，发现后台从 app.asar.unpacked 加载依赖时，供应库把该路径重复替换为 app.asar.unpacked.unpacked。构建准备脚本改用完整路径段匹配，保留已解包路径；新增测试执行真实供应库的路径初始化片段，验证 ASAR、已解包、普通目录及相似用户名路径，4 项发布脚本测试通过。
 
 本次额外修改仅涉及 macOS 供应库准备脚本、相关回归测试和发布诊断；应用源码、版本和依赖锁未改变。增加 .github/workflows/complete-0038.yml，显式核对与 91f03ecd6539cf17b292800542720dce38cb9979 的差异仅限这几项，要求原任务的 verify 与 Windows/Linux 三个完整打包检查成功，重建并完整验收两个 Mac 目标后再汇总七个安装包。沿用原发布脚本的完整附件、摘要、八语说明和公开版本保护，不跳过失败的 Mac 原生启动检查。
+
+### 2026-11-10：0.0.38 已发布并完成公开附件核对
+
+第二轮标准任务 https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42776242949 的 verify、Windows x64、Linux x64/ARM64 全部成功，保留了各自完整的打包程序、升级、剪贴板、分屏、标签拖动、本地终端、原生目录窗口、断线恢复、凭据、帮助、传输、退出及菜单检查。对应应用提交为 91f03ecd6539cf17b292800542720dce38cb9979。Mac 的原生驱动测试通过后，打包入口暴露的重复 ASAR 路径问题由供应库准备脚本修复，没有修改其余应用代码。
+
+完成任务 https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42778458971 成功：显式核对与上述基线之间没有应用源码、版本或依赖锁变化，复用成功的 Windows/Linux 安装包，Mac x64/ARM64 从 1c0b51bfc386baac9ea9abe989d7838313e0a474 重建并通过所有原有验收及新增真实本地 Shell、拖动排序与辅助程序路径测试。汇总七个安装包，沿用原发布脚本生成并核对清单和八语说明，公开 v0.0.38 并设为 latest。两次 Mac 失败均保留日志，修正后没有跳过原生或打包入口检查。
+
+公开版本 https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.38 已核对：七个安装包、SHA256SUMS 与 release-notes.json 共九个非空附件；清单中七个摘要均与 GitHub 管理的附件摘要一致，下载的清单、说明附件摘要也匹配，八语内容与源码一致，公开正文为对应英文。再次读取 v0.0.37，九个附件的名称、大小和摘要完全保持不变。发布仓 README 以提交 07740c8 更新到 0.0.38，并读取远端内容确认一致。
+
+从公开 Release 下载 Linux x86_64 AppImage 到 src/release/0.0.38，确认 ELF64 x86-64 / AppImage type 2，大小 132868321 字节，SHA-256 为 c6ff5c8c6b640f1af9b6decb0905e18bb4225745804a900ed788cad86469cc7b，与公开清单和附件摘要一致。构建日志、发布前后元数据与自动核对结果保存在忽略目录 src/.cache/release-0038/。
