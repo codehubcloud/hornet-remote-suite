@@ -814,3 +814,7 @@ test:terminal-tabs 另通过标签组、两种分屏方向、Ctrl+滚轮局部�
 发布工作流新增五个平台的实际打包程序标签拖动及本地 Shell 入口检查，Linux 构建显式编译 PTY 适配器并检查下划线像素。准备从 release/0.0.38 分支运行现有完整五平台构建、七个安装包与跨仓库发布流程；此记录不代表 0.0.38 已公开。
 
 首轮 0.0.38 全平台任务 https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42774652041 的 verify 通过，macOS 两种架构在新增 Unix PTY 真机测试中均报 posix_spawnp failed。检查锁定 node-pty 1.1.0 的 npm 原包，两个 darwin spawn-helper 的权限均为 0644，无法作为程序执行。增加构建依赖准备脚本，在 macOS 运行时准备、测试与构建前保留原读写权限并补上执行位，使安装包本身携带可执行辅助程序。保留真实 Shell 测试和完整发布检查，不对用户安装目录作运行时权限修改。
+
+第二轮任务 https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42776242949 的 verify 通过；Mac ARM64 的驱动级 PTY、打包应用、剪贴板、分屏与拖动排序均通过，但打包后的本地 Shell 报 IPC004。检查 node-pty 的实际编译代码，发现后台从 app.asar.unpacked 加载依赖时，供应库把该路径重复替换为 app.asar.unpacked.unpacked。构建准备脚本改用完整路径段匹配，保留已解包路径；新增测试执行真实供应库的路径初始化片段，验证 ASAR、已解包、普通目录及相似用户名路径，4 项发布脚本测试通过。
+
+本次额外修改仅涉及 macOS 供应库准备脚本、相关回归测试和发布诊断；应用源码、版本和依赖锁未改变。增加 .github/workflows/complete-0038.yml，显式核对与 91f03ecd6539cf17b292800542720dce38cb9979 的差异仅限这几项，要求原任务的 verify 与 Windows/Linux 三个完整打包检查成功，重建并完整验收两个 Mac 目标后再汇总七个安装包。沿用原发布脚本的完整附件、摘要、八语说明和公开版本保护，不跳过失败的 Mac 原生启动检查。
