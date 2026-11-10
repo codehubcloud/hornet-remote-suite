@@ -1,6 +1,12 @@
 import { layoutRects,removeLeaf,replaceLeaf,splitLeaf,type SplitTree } from './terminal-layout';
 import type { View } from './store';
 export const tabGroup=(view:View)=>view.tabGroupId??'main';
+export function reorderTabs(views:View[],id:string,targetId:string,placement:'before'|'after'){
+ const from=views.findIndex(view=>view.id===id),target=views.findIndex(view=>view.id===targetId);
+ if(from<0||target<0||from===target)return views;
+ const to=target+(placement==='after'?1:0)-(from<target?1:0);if(from===to)return views;
+ const next=[...views];next.splice(from,1);next.splice(to,0,views[from]);return next;
+}
 export function selectTab(views:View[],tree:SplitTree|null,id:string):SplitTree|null{
  const view=views.find(v=>v.id===id&&v.kind==='terminal');if(!tree||!view)return tree;
  const visible=[...layoutRects(tree).panes.keys()];if(visible.includes(id))return tree;

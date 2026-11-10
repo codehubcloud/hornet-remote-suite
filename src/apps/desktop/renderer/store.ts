@@ -1,7 +1,7 @@
 import type { TerminalDisconnect } from '../../../packages/contracts/terminal-disconnect';
 import { localTerminalSchema,serialTerminalSchema,type DeviceTerminal, type LocalTerminalConfig, type SerialTerminalConfig } from '../../../packages/contracts/device-terminal';
 import { tileTerminals,type SplitTree } from './terminal-layout';
-import { tabGroup,selectTab,removeTab,createTabGroup,moveTab } from './terminal-tabs';
+import { tabGroup,selectTab,removeTab,createTabGroup,moveTab,reorderTabs } from './terminal-tabs';
 import type { TerminalLog } from '../../../packages/contracts/terminal-log';
 import { create } from 'zustand';
 import { useBroadcast } from './broadcast';
@@ -24,6 +24,7 @@ interface State {
  tabDisplay:{numbers:boolean;title:boolean;status:boolean};setTabDisplay(key:'numbers'|'title'|'status',value:boolean):void;
  updateTerminal(id:string,patch:Pick<View,'locked'|'tabColor'|'terminalTitle'>):void;
  createTabGroup(id:string,axis:'horizontal'|'vertical'):void;moveTab(id:string,groupId:string):void;
+ reorderView(id:string,targetId:string,placement:'before'|'after'):void;
  terminalDisconnects:Record<string,TerminalDisconnect>;connectionDisconnects:Record<string,TerminalDisconnect & {generation:number}>;
  closedTerminals:Record<string,boolean>;reconnecting:Record<string,boolean>;
  replaceView(id:string,view:View):void;setReconnecting(id:string,value:boolean):void;
@@ -42,6 +43,7 @@ export const useStore=create<State>((set)=>({
  tabDisplay:readTabDisplay(),setTabDisplay:(key,value)=>set(s=>{const tabDisplay={...s.tabDisplay,[key]:value};try{localStorage.setItem('hornet.tabs.display',JSON.stringify(tabDisplay));}catch{}return {tabDisplay};}),
  updateTerminal:(id,patch)=>set(s=>({views:s.views.map(v=>v.id===id?{...v,...patch}:v)})),
  createTabGroup:(id,axis)=>set(s=>createTabGroup(s.views,s.terminalLayout,id,axis)),moveTab:(id,groupId)=>set(s=>({...moveTab(s.views,s.terminalLayout,id,groupId),active:id})),
+ reorderView:(id,targetId,placement)=>set(s=>({views:reorderTabs(s.views,id,targetId,placement)})),
  terminalDisconnects:{},connectionDisconnects:{},closedTerminals:{},reconnecting:{},
  replaceView:(id,view)=>set(s=>({views:s.views.map(v=>v.id===id?view:v)})),
  setReconnecting:(id,value)=>set(s=>({reconnecting:{...s.reconnecting,[id]:value}})),

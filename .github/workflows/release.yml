@@ -8,7 +8,7 @@ on:
       version:
         description: 'Version matching src/package.json, without v'
         required: true
-        default: '0.0.37'
+        default: '0.0.38'
       allow_public_source_release:
         description: 'Explicitly authorize publishing from this public source repository for this run'
         type: boolean
@@ -100,9 +100,18 @@ jobs:
           cache-dependency-path: src/package-lock.json
       - name: Linux packaging and headless UI dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libarchive-tools libfuse2 libgtk-3-0 libnss3 libasound2-dev xvfb xdotool
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3 libarchive-tools libfuse2 libgtk-3-0 libnss3 libasound2-dev xvfb xdotool fonts-dejavu-core fonts-liberation fonts-noto-cjk
       - run: npm ci
+      - name: Build the Linux PTY adapter for the target CPU
+        if: runner.os == 'Linux'
+        run: npm rebuild node-pty
       - run: npm run prepare:runtime
+      - name: Test Unix local shell drivers
+        if: runner.os != 'Windows'
+        run: npx --no-install vitest run tests/unit/local-terminal.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
+      - name: Check Linux underscore pixels at multiple display scales
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:terminal-rendering
       - run: npm run build:release
       - name: Build installers without automatic publishing
         run: npx --no-install electron-builder --config electron-builder.cjs --${{ matrix.platform }} --${{ matrix.arch }} --publish never
@@ -137,6 +146,22 @@ jobs:
       - name: Test terminal pane tabs and live session continuity on Linux
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:terminal-tabs:package
+      - name: Test dragging terminal and file tabs in the packaged app
+        if: runner.os != 'Linux'
+        run: npm run test:tab-reorder:package
+      - name: Test dragging terminal and file tabs on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:tab-reorder:package
+      - name: Test the native local shell dialog in the packaged app
+        if: runner.os != 'Linux'
+        env:
+          HORNET_PACKAGED_EXECUTABLE: ${{ matrix.platform == 'win' && format('{0}/src/release/win-unpacked/Hornet Remote Suite.exe', github.workspace) || matrix.arch == 'arm64' && format('{0}/src/release/mac-arm64/Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite', github.workspace) || format('{0}/src/release/mac/Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite', github.workspace) }}
+        run: npm run test:local-terminal
+      - name: Test the native local shell dialog on Linux
+        if: runner.os == 'Linux'
+        env:
+          HORNET_PACKAGED_EXECUTABLE: ${{ matrix.arch == 'arm64' && format('{0}/src/release/linux-arm64-unpacked/hornet-remote-suite', github.workspace) || format('{0}/src/release/linux-unpacked/hornet-remote-suite', github.workspace) }}
+        run: xvfb-run -a npm run test:local-terminal
       - name: Test integrated title bar and transparent logo
         if: runner.os != 'Linux'
         run: npm run test:titlebar:package
