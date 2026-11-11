@@ -828,3 +828,11 @@ test:terminal-tabs 另通过标签组、两种分屏方向、Ctrl+滚轮局部�
 公开版本 https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.38 已核对：七个安装包、SHA256SUMS 与 release-notes.json 共九个非空附件；清单中七个摘要均与 GitHub 管理的附件摘要一致，下载的清单、说明附件摘要也匹配，八语内容与源码一致，公开正文为对应英文。再次读取 v0.0.37，九个附件的名称、大小和摘要完全保持不变。发布仓 README 以提交 07740c8 更新到 0.0.38，并读取远端内容确认一致。
 
 从公开 Release 下载 Linux x86_64 AppImage 到 src/release/0.0.38，确认 ELF64 x86-64 / AppImage type 2，大小 132868321 字节，SHA-256 为 c6ff5c8c6b640f1af9b6decb0905e18bb4225745804a900ed788cad86469cc7b，与公开清单和附件摘要一致。构建日志、发布前后元数据与自动核对结果保存在忽略目录 src/.cache/release-0038/。
+
+### 2026-11-11：普通 Linux 用户无密钥环时保存密码
+
+用户使用公开的 0.0.38 Linux x86_64 AppImage，非 root 账号，保存密码报 VAULT_UNAVAILABLE。现有实现拒绝 Electron basic_text 后端且没有其他保存方式；此前 Linux 凭据桌面回归替换了系统密钥环，不能证明无密钥环的普通用户场景可用。用户明确选择“使用应用主密码加密，启动后解锁一次”。
+
+增加共享凭据加密适配器：原有系统加密保持默认；Linux 无可用密钥环时允许设置主密码，通过 scrypt 派生密钥保护随机数据密钥，以 AES-256-GCM 保存连接密码、身份验证密码和私钥。重启后首次使用凭据提示解锁，手动锁定擦除内存数据密钥；错误密码、认证失败、取消和并发锁定不覆盖已有数据。已有系统密文继续兼容。密钥文件采用独占发布和 0600 权限，不保存主密码，不使用 basic_text 或固定密码持久化。
+
+Windows 上的原有 session-tabs 与 profile-password 桌面回归通过；加密单测验证密文、独立随机 nonce、重启、错误密码、认证标签篡改、锁定竞态、身份和连接共用存储、旧系统密文、重复初始化及文件损坏保护。新增 Linux 非 root 真机脚本，明确使用实际 basic_text 后端，整个加密和 SSH 保存/重启流程不替换 safeStorage。准备生成 0.0.39 Linux x86_64 测试包，尚未发布新的公开版本。

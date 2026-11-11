@@ -1,4 +1,4 @@
-import { safeStorage } from 'electron';
+import { systemSecretCodec,type SecretCodec } from './credential-encryption';
 import { utils } from 'ssh2';
 import { randomUUID,createHash } from 'node:crypto';
 import { readFileSync,writeFileSync,renameSync,existsSync,mkdirSync } from 'node:fs';
@@ -13,9 +13,9 @@ const storeSchema=z.object({keys:z.array(keySchema).max(100),identities:z.array(
 type Store=z.infer<typeof storeSchema>;
 export class IdentityStore {
  private value:Store={keys:[],identities:[]};private locked=false;
- constructor(private file:string){if(existsSync(file))this.value=storeSchema.parse(JSON.parse(readFileSync(file,'utf8')));}
- private encrypt(text:string){if(!safeStorage.isEncryptionAvailable()||process.platform==='linux'&&safeStorage.getSelectedStorageBackend()==='basic_text')throw new AppError('VAULT_UNAVAILABLE','系统安全存储不可用。');return safeStorage.encryptString(text).toString('base64');}
- private decrypt(text:string){return safeStorage.decryptString(Buffer.from(text,'base64'));}
+ constructor(private file:string,private cipher:SecretCodec=systemSecretCodec){if(existsSync(file))this.value=storeSchema.parse(JSON.parse(readFileSync(file,'utf8')));}
+ private encrypt(text:string){return this.cipher.encrypt(text);}
+ private decrypt(text:string){return this.cipher.decrypt(text);}
  private commit(next:Store){storeSchema.parse(next);mkdirSync(dirname(this.file),{recursive:true,mode:0o700});writeFileSync(this.file+'.tmp',JSON.stringify(next),{mode:0o600});renameSync(this.file+'.tmp',this.file);this.value=next;}
  keys():ManagedKey[]{return this.value.keys.map(({ciphertext,...metadata})=>metadata);}
  identities():IdentityConfig[]{return this.value.identities.map(entry=>({...entry.identity,hasPassword:!!entry.ciphertext}));}
@@ -57,4 +57,5 @@ export class IdentityStore {
     }catch{return undefined;}
  }
  lock(){this.locked=true;}
+ unlock(){this.locked=false;}
 }

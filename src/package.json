@@ -1,6 +1,6 @@
 {
   "name": "hornet-remote-suite",
-  "version": "0.0.38",
+  "version": "0.0.39",
   "private": true,
   "description": "Unified remote workstation",
   "main": "dist/main.cjs",
@@ -30,6 +30,7 @@
     "test:device-terminals": "node tools/device-terminals-smoke.mjs",
     "test:terminal-rendering": "node tools/terminal-rendering-smoke.mjs",
     "test:local-terminal": "node tools/local-terminal-smoke.mjs",
+    "test:linux-master-password": "node tools/linux-master-password-smoke.mjs",
     "test:workspace-navigation": "node tools/workspace-navigation-smoke.mjs",
     "test:appearance": "node tools/appearance-smoke.mjs",
     "test:locales": "node tools/check-locales.mjs",

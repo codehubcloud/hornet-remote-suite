@@ -1,5 +1,6 @@
 import { useEffect,useState } from 'react';
 import { t as tr,formatDate } from './i18n';
+import { withCredentialAccess } from './credential-access';
 import type { ManagedKey,KnownHost,IdentityConfig } from '../../../packages/contracts/identities';
 import type { Profile } from '../../../packages/contracts';
 export type IdentityPage='hosts'|'keys'|'generate'|'identities';
@@ -11,7 +12,7 @@ export function IdentityManager({initial,profile,edit,close}:{initial:IdentityPa
  const [name,setName]=useState(''),[algorithm,setAlgorithm]=useState<'ed25519'|'rsa'|'ecdsa'>('ed25519'),[passphrase,setPassphrase]=useState(''),[showPassphrase,setShowPassphrase]=useState(false);
  const [draft,setDraft]=useState<Draft>(fresh),[password,setPassword]=useState(''),[dirty,setDirty]=useState(false),[showPassword,setShowPassword]=useState(false),[clearPassword,setClearPassword]=useState(false);
  async function refresh(){const [keys,hosts,configs]=await Promise.all([window.hornet.keys.list(),window.hornet.knownHosts.list(),window.hornet.identities.list()]);setKeys(keys);setHosts(hosts);setConfigs(configs);}
- async function run(action:()=>Promise<unknown>){if(busy)return;setBusy(true);setError('');try{await action();await refresh();}catch(e){setError(String(e));}finally{setBusy(false);}}
+ async function run(action:()=>Promise<unknown>){if(busy)return;setBusy(true);setError('');try{await withCredentialAccess(action);await refresh();}catch(e){setError(String(e));}finally{setBusy(false);}}
  useEffect(()=>{void run(refresh);},[]);
  function changePage(page:IdentityPage){setPage(page);setSelected('');setError('');}
  function apply(identity:Draft){if(!profile||(profile.protocol??'ssh')!=='ssh'||profile.session?.s3)return;close();edit({...profile,username:identity.username,authType:identity.authType,session:{...profile.session,identityId:identity.id,keyId:identity.keyId}});}

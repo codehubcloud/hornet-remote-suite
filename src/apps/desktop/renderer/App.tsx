@@ -27,6 +27,8 @@ import { TerminalWorkspace } from './TerminalWorkspace';
 import { layoutRects } from './terminal-layout';
 import { tabGroup } from './terminal-tabs';
 import { TabStrip } from './TabStrip';
+import { CredentialAccessDialog } from './CredentialAccessDialog';
+import { ensureCredentialAccess } from './credential-access';
 import { StartPage,SuiteWorkspace,suiteTools,type SuiteTool } from './SuiteWorkspace';
 import { VncView } from './VncView';
 import { FileWorkspace } from './FileWorkspace';
@@ -155,7 +157,7 @@ export function App(){
   <DirectoryTransferHost/>
   {guide&&<UserGuideDialog firstRun={guide==='startup'} close={closeGuide} tour={startTour}/>}
   {tourOpen&&<UserTour close={()=>setTourOpen(false)} manual={()=>{setTourOpen(false);setGuide('manual');}}/>}
-  <QuickCommandHost/><AutoReconnect/>
+  <QuickCommandHost/><AutoReconnect/><CredentialAccessDialog/>
   {sessionsOpen&&!guide&&!tourOpen&&<SessionsDialog profiles={s.profiles} groups={groups} pending={pending} loading={profilesLoading} suspended={Boolean(form)||groupParent!==null||Boolean(s.challenges[0])} error={s.error} close={()=>setSessionsOpen(false)} create={group=>{setConnectOnSave(false);setForm({...fresh(),group});}} edit={p=>{setConnectOnSave(false);setForm(p);}} clone={p=>{setConnectOnSave(false);setForm({...p,profileId:crypto.randomUUID(),revision:0,name:p.name+tr(' 副本')});}} remove={p=>void remove(p)} connect={p=>{setSessionsOpen(false);void connect(p,'terminal');}} newGroup={setGroupParent} refresh={()=>refreshProfiles().catch(s.fail)}/>}
   {form&&<ProfileDialog groups={groups} profile={form} connectOnSave={connectOnSave} saved={(p,shouldConnect)=>{if(shouldConnect)void connect(p,'terminal');}} close={()=>{setForm(null);setConnectOnSave(false);}}/>}
   {groupParent!==null&&<GroupDialog parent={groupParent} groups={groups} close={()=>setGroupParent(null)} save={path=>{const next=[...extraGroups,path];try{localStorage.setItem('hornet.connection.groups',JSON.stringify(next));setExtraGroups(next);setRevealGroup(path);setGroupParent(null);setQuery('');}catch(e){s.fail(e);}}}/>}
@@ -167,7 +169,7 @@ function ChallengeDialog({challenge:c}:{challenge:Extract<HornetEvent,{type:'cha
  const [keys,setKeys]=useState<ManagedKey[]>([]),[keyId,setKeyId]=useState('');
  useEffect(()=>{if(c.kind==='privateKey')void window.hornet.keys.list().then(setKeys).catch(useStore.getState().fail);},[c.challengeId]);
  const [secret,setSecret]=useState(''),[remember,setRemember]=useState(false),[busy,setBusy]=useState(false);
- async function respond(value:string){setBusy(true);try{if(c.kind==='trust')await window.hornet.auth.trust(c.challengeId,value==='accept'?'accept':'reject');else await window.hornet.auth.respond(c.challengeId,value,remember);setSecret('');}catch(e){useStore.getState().fail(e);}finally{setBusy(false);}}
+ async function respond(value:string){setBusy(true);try{if(c.kind==='trust')await window.hornet.auth.trust(c.challengeId,value==='accept'?'accept':'reject');else{if(remember&&c.kind==='password')await ensureCredentialAccess();await window.hornet.auth.respond(c.challengeId,value,remember);}setSecret('');}catch(e){useStore.getState().fail(e);}finally{setBusy(false);}}
  return <div className="modal-backdrop"><form className="modal" onSubmit={e=>{e.preventDefault();void respond(secret);}}><div className="modal-heading"><h2>{copy.title}</h2><button type="button" aria-label={tr("取消认证")} onClick={()=>void window.hornet.auth.cancel(c.challengeId).catch(useStore.getState().fail)}>×</button></div><pre className="challenge-info">{copy.message}</pre>
   {c.kind==='trust'?<div className="modal-actions"><button type="button" disabled={busy} onClick={()=>void respond('reject')}>{tr("拒绝连接")}</button><button type="button" className="primary" disabled={busy} onClick={()=>void respond('accept')}>{tr("已核对，信任此主机")}</button></div>:c.kind==='privateKey'?<><label>{tr('用户密钥')}<select value={keyId} onChange={e=>setKeyId(e.target.value)}><option value="">—</option>{keys.map(key=><option key={key.id} value={key.id}>{key.name}</option>)}</select></label><button type="button" disabled={!keyId||busy} onClick={()=>{setBusy(true);void window.hornet.keys.use(c.challengeId,keyId).catch(useStore.getState().fail).finally(()=>setBusy(false));}}>{tr('使用所选密钥')}</button><button type="button" className="primary" onClick={()=>void window.hornet.auth.chooseKey(c.challengeId).catch(useStore.getState().fail)}>{tr("选择本地私钥文件")}</button></>:<>
    <label>{c.kind==='passphrase'?tr("口令（可留空）"):tr("认证信息")}<input aria-label={tr("认证信息")} autoFocus type={c.echo?'text':'password'} value={secret} onChange={e=>setSecret(e.target.value)} autoComplete="off"/></label>

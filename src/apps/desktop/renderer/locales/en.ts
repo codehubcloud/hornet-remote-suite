@@ -1,5 +1,17 @@
 // Application copy only. Never translate user names, paths or terminal output.
 export const english:Record<string,string> = {
+  "设置主密码": "Set a master password",
+  "解锁凭据库": "Unlock credentials",
+  "系统密钥环不可用，可用主密码加密保存凭据。每次启动后解锁一次即可。": "The system keyring is unavailable. Encrypt saved credentials with a master password and unlock them once after starting the app.",
+  "输入主密码以使用已保存的凭据。": "Enter your master password to use saved credentials.",
+  "主密码至少 10 个字符。主密码不会保存，遗失后无法找回已保存的凭据。": "Use at least 10 characters. The master password is not saved; losing it makes saved credentials unrecoverable.",
+  "主密码": "Master password",
+  "确认主密码": "Confirm master password",
+  "两次输入的主密码不一致。": "The master passwords do not match.",
+  "已取消解锁凭据库。": "Unlocking credentials was cancelled.",
+  "正在解锁…": "Unlocking…",
+  "设置并继续": "Set and continue",
+  "解锁": "Unlock",
 "确定":"OK",
 "{size}（{bytes} 字节）":"{size} ({bytes} bytes)",
 "此目标不支持覆盖，请选择跳过或重命名。":"This destination cannot be overwritten. Choose Skip or Rename.",

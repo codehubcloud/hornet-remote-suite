@@ -22,6 +22,7 @@ import { TerminalLogs } from '../../../services/terminal/logs';
 import { LocalFiles } from '../../../services/file/local-files';
 import { PathGrants } from '../../../packages/security/path-grants';
 import { Vault } from './vault';
+import { CredentialEncryption } from './credential-encryption';
 import { ProfileCredentials } from './profile-credentials';
 import { Backend } from './backend';
 import { ExitController } from './exit-controller';
@@ -38,6 +39,7 @@ const workbenches=new Set<BrowserWindow>(),controllers=new Map<number,Fullscreen
 const challengeWindows=new Map<string,number>();
 let createWorkbench:(initial?:unknown)=>Promise<BrowserWindow>;
 let identities:IdentityStore;
+let credentialEncryption:CredentialEncryption;
 let schedules:TransferSchedules;
 let fileDrags:FileDrags;
 const taskCache=new Map<string,TaskSnapshot>();
@@ -231,7 +233,13 @@ async function setupIpc(){
           const selected=await dialog.showOpenDialog(window!,{title:'选择 SSH 私钥',properties:['openFile']});
           data=false;if(!selected.canceled&&selected.filePaths[0]){if((await stat(selected.filePaths[0])).size>65536)throw new AppError('IPC002','私钥文件过大。');const key=await readFile(selected.filePaths[0],'utf8');await backend.call('auth.key',{challengeId:p.challengeId,key});data=true;}break;
         }
-        case 'vault.lock':vault.lock();identities.lock();pendingPasswords.clear();data=null;break;
+        case 'credentialStore.status':z.object({}).strict().parse(m.payload);data=credentialEncryption.status();break;
+        case 'credentialStore.setup':case 'credentialStore.unlock':{
+          const {password}=z.object({password:z.string().min(1).max(1024)}).strict().parse(m.payload);
+          if(m.method==='credentialStore.setup')await credentialEncryption.setup(password);else await credentialEncryption.unlock(password);
+          vault.unlock();identities.unlock();data=null;break;
+        }
+        case 'vault.lock':vault.lock();identities.lock();credentialEncryption.lock();pendingPasswords.clear();data=null;break;
         case 'profile.export':{
           const selected=await dialog.showSaveDialog(window!,{defaultPath:'hornet-profiles.json',filters:[{name:'Hornet 配置',extensions:['json']}]});
           data=false;if(selected.filePath&&!selected.canceled){await writeFile(selected.filePath,JSON.stringify({formatVersion:1,profiles:await backend.call('profile.list')},null,2),{mode:0o600});data=true;}break;
@@ -270,8 +278,9 @@ async function bootstrap(){
     if(url.hostname!=='hornet'||!file.startsWith(assets+sep))return new Response('Forbidden',{status:403});
     return net.fetch(pathToFileURL(file).toString());
   });
-  vault=new Vault(join(app.getPath('userData'),'credentials','vault.json'));
-  identities=new IdentityStore(join(app.getPath('userData'),'credentials','identities.json'));
+  credentialEncryption=new CredentialEncryption(join(app.getPath('userData'),'credentials','master-key.json'));
+  vault=new Vault(join(app.getPath('userData'),'credentials','vault.json'),credentialEncryption);
+  identities=new IdentityStore(join(app.getPath('userData'),'credentials','identities.json'),credentialEncryption);
   backend=new Backend(vault,emit,()=>{void logs.stopAll('local-user').catch(()=>{});},profile=>identities.secret(profile)??vault.get(profile));await backend.start(app.getPath('userData'));
   schedules=new TransferSchedules(join(app.getPath('userData'),'transfer-schedules.json'),async job=>{
     const profile=(await backend.call<Profile[]>('profile.list')).find(profile=>profile.profileId===job.profileId);

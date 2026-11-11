@@ -11,6 +11,7 @@ import { localTerminalSchema,serialTerminalSchema,type LocalShell,type LocalTerm
 import type { SessionOptions } from '../../../packages/contracts/session-options';
 import { terminalFonts,terminalThemes,terminalThemeLabels,useTerminalPreferences,type TerminalPreferences } from './terminal-preferences';
 import { useQuickCommands } from './quick-commands-store';
+import { withCredentialAccess } from './credential-access';
 
 const categories=[['connection','连接',0],['auth','用户身份验证',1],['ssh','SSH',1],['keepAlive','保持活动状态',1],['reconnect','重新连接',1],['terminal','终端',0],['keyboard','键盘',1],['appearance','外观',0],['advanced','高级',0],['files','文件传输',0]] as const;
 type Category=typeof categories[number][0];
@@ -45,7 +46,7 @@ export function ProfileDialog({profile,groups,close,saved,connectOnSave}:{profil
   if(showPassword){setShowPassword(false);setRevealedPassword(null);return;}
   if(!savedPasswordAvailable){setShowPassword(true);return;}
   const generation=++revealGeneration.current;setRevealing(true);setError('');
-  try{const result=await window.hornet.profiles.revealPassword(profile.profileId,profile.revision);if(revealGeneration.current===generation){setRevealedPassword(result.password);setShowPassword(true);}}
+  try{const result=await withCredentialAccess(()=>window.hornet.profiles.revealPassword(profile.profileId,profile.revision));if(revealGeneration.current===generation){setRevealedPassword(result.password);setShowPassword(true);}}
   catch(e){if(revealGeneration.current===generation)setError(e instanceof Error?e.message:tr('无法显示已保存密码。'));}
   finally{if(revealGeneration.current===generation)setRevealing(false);}
  }
@@ -53,7 +54,7 @@ export function ProfileDialog({profile,groups,close,saved,connectOnSave}:{profil
  const option=<K extends keyof SessionOptions>(key:K,value:SessionOptions[K])=>setP(old=>({...old,session:{...old.session,[key]:value}}));
  const setDevice=(device:LocalTerminalConfig|SerialTerminalConfig)=>option('device',device);
  const style=<K extends keyof TerminalPreferences>(key:K,value:TerminalPreferences[K])=>option('appearance',{...session.appearance,[key]:value});
- async function save(connect=connectOnSave){setBusy(true);try{const clean=profileSchema.parse({...p,group:groupPath(p.group)});const credential=clean.session?.mosh||['telnet','rlogin','local','serial'].includes(clean.protocol??'ssh')||clean.authType!=='password'||!savePassword?{mode:'remove' as const}:password?{mode:'save' as const,password}:{mode:'keep' as const};const result=await window.hornet.profiles.save(clean,profile.revision,credential);setPassword('');await refreshProfiles();close();saved(result,connect);}catch(e){setError(e instanceof Error?e.message:tr("无法保存"));}finally{setBusy(false);}}
+ async function save(connect=connectOnSave){setBusy(true);try{const clean=profileSchema.parse({...p,group:groupPath(p.group)});const credential=clean.session?.mosh||['telnet','rlogin','local','serial'].includes(clean.protocol??'ssh')||clean.authType!=='password'||!savePassword?{mode:'remove' as const}:password?{mode:'save' as const,password}:{mode:'keep' as const};const result=await withCredentialAccess(()=>window.hornet.profiles.save(clean,profile.revision,credential));setPassword('');await refreshProfiles();close();saved(result,connect);}catch(e){setError(e instanceof Error?e.message:tr("无法保存"));}finally{setBusy(false);}}
  return <div className="modal-backdrop"><form className="modal profile-dialog session-properties-dialog" role="dialog" aria-modal="true" aria-label={profile.revision?tr('编辑连接'):tr('新建连接')} noValidate onSubmit={e=>{e.preventDefault();void save();}}><div className="modal-heading"><h2>{profile.revision?tr("编辑连接"):tr("新建连接")}</h2><button type="button" disabled={busy} onClick={close}>×</button></div>
  <div className="session-properties-body"><nav role="tablist" aria-label={tr('类别')} aria-orientation="vertical" onKeyDown={e=>{if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();const index=categories.findIndex(c=>c[0]===page),next=categories[e.key==='Home'?0:e.key==='End'?categories.length-1:(index+(e.key==='ArrowDown'?1:categories.length-1))%categories.length][0];setPage(next);e.currentTarget.querySelector<HTMLButtonElement>('[data-category="'+next+'"]')?.focus();}}>{categories.map(([id,label,depth])=><button key={id} data-category={id} type="button" role="tab" aria-selected={page===id} tabIndex={page===id?0:-1} style={{paddingLeft:12+depth*18}} onClick={()=>setPage(id)}>{tr(label)}</button>)}</nav>
  <div className="session-properties-pages"><h3>{tr(categories.find(c=>c[0]===page)![1])}</h3><p className="muted">{tr('显示设置即时应用；连接、编码、保活及初始目录在下次连接时生效。')}</p>

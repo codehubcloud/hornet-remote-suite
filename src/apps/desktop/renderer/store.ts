@@ -6,6 +6,7 @@ import type { TerminalLog } from '../../../packages/contracts/terminal-log';
 import { create } from 'zustand';
 import { useBroadcast } from './broadcast';
 import { t as tr } from './i18n';
+import { unlockSavedCredentials } from './credential-access';
 import type { HornetApi,Profile,TaskSnapshot,Capability,HornetEvent } from '../../../packages/contracts';
 declare global {interface Window {hornet:HornetApi}}
 export interface View {
@@ -115,7 +116,7 @@ async function connectTerminalView(id:string,profile:Profile){
  }finally{useStore.getState().setReconnecting(id,false);}
 }
 async function createRemoteView(profile:Profile,kind:'terminal'|'files',options:{fresh?:boolean;connectionId?:string}={}):Promise<View>{
- const api=window.hornet;
+ const api=window.hornet;if(api.credentialStore&&!['local','serial'].includes(profile.protocol??''))await unlockSavedCredentials();
  if(profile.session?.mosh){
   if(kind!=='terminal')throw new Error('Mosh sessions do not provide remote files.');
   const device=await api.mosh.open(profile.profileId,profile.session?.terminal?.cols??120,profile.session?.terminal?.rows??36);

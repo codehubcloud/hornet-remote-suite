@@ -37,7 +37,10 @@ try{
  await launch();await quick('tester@127.0.0.1:'+server.port);await page.getByLabel('名称',{exact:true}).fill('Saved fixture');
  await page.getByLabel('连接密码',{exact:true}).fill('test-password');await expect(page.getByRole('checkbox',{name:'保存密码',exact:true})).toBeChecked();
  await app.evaluate(()=>{globalThis.__testKeyringAvailable=false;});await page.getByRole('button',{name:'保存并连接',exact:true}).click();
- await expect(page.locator('.profile-dialog [role=alert]')).toContainText('系统安全存储不可用');expect(await page.evaluate(()=>window.hornet.profiles.list())).toEqual([]);expect(server.authCount).toBe(0);
+ if(process.platform==='linux'){
+  const setup=page.getByRole('dialog',{name:'设置主密码',exact:true});await expect(setup).toBeVisible();await setup.getByRole('button',{name:'取消',exact:true}).click();await expect(page.locator('.profile-dialog [role=alert]')).toContainText('取消');
+ }else await expect(page.locator('.profile-dialog [role=alert]')).toContainText('系统安全存储不可用');
+ expect(await page.evaluate(()=>window.hornet.profiles.list())).toEqual([]);expect(server.authCount).toBe(0);
  await app.evaluate(()=>{globalThis.__testKeyringAvailable=true;});await page.getByRole('button',{name:'保存并连接',exact:true}).click();
  await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();await expect(page.locator('.terminal-cell')).toContainText('fixture ready');await expect(page.getByLabel('认证信息',{exact:true})).toHaveCount(0);
  let profile=(await page.evaluate(()=>window.hornet.profiles.list()))[0];expect(profile.username).toBe('tester');expect(profile).not.toHaveProperty('password');
