@@ -116,7 +116,7 @@ async function connectTerminalView(id:string,profile:Profile){
  }finally{useStore.getState().setReconnecting(id,false);}
 }
 async function createRemoteView(profile:Profile,kind:'terminal'|'files',options:{fresh?:boolean;connectionId?:string}={}):Promise<View>{
- const api=window.hornet;if(api.credentialStore&&!['local','serial'].includes(profile.protocol??''))await unlockSavedCredentials();
+ const api=window.hornet;if(api.credentialStore&&!['local','serial'].includes(profile.protocol??''))await unlockSavedCredentials(profile);
  if(profile.session?.mosh){
   if(kind!=='terminal')throw new Error('Mosh sessions do not provide remote files.');
   const device=await api.mosh.open(profile.profileId,profile.session?.terminal?.cols??120,profile.session?.terminal?.rows??36);

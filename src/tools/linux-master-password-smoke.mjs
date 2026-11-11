@@ -25,7 +25,7 @@ async function launch(initial=false){
  });
  if(initial)await dismissStartupSessions(page);else await expect(page.getByRole('region',{name:'快速开始',exact:true})).toBeVisible();
 }
-const quick=async()=>{await page.getByLabel('快速连接地址',{exact:true}).fill('Master password fixture');await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();};
+const quick=async(name='Master password fixture')=>{await page.getByLabel('快速连接地址',{exact:true}).fill(name);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();};
 const unlockDialog=()=>page.getByRole('dialog',{name:'解锁凭据库',exact:true});
 try{
  await launch(true);
@@ -49,6 +49,11 @@ try{
  await page.evaluate(()=>window.hornet.auth.lock());await quick();unlock=unlockDialog();await expect(unlock).toBeVisible();await unlock.getByRole('button',{name:'取消',exact:true}).click();await expect(page.locator('.error-banner')).toContainText('取消');expect(server.authCount).toBe(2);
  await quick();unlock=unlockDialog();await unlock.getByLabel('主密码',{exact:true}).fill(master);await unlock.getByRole('button',{name:'解锁',exact:true}).click();await expect.poll(()=>server.shellCount).toBe(4);await expect(page.getByLabel('认证信息',{exact:true})).toHaveCount(0);
  expect(await readFile(keyPath,'utf8')).toBe(keyFile);expect(await page.evaluate(async()=>{const [profile]=await window.hornet.profiles.list();return (await window.hornet.profiles.revealPassword(profile.profileId,profile.revision)).password==='test-password';})).toBe(true);
+ await page.evaluate(()=>window.hornet.auth.lock());
+ await page.evaluate(profile=>window.hornet.profiles.save({...profile,profileId:crypto.randomUUID(),revision:0,name:'Unsaved password fixture'},0,{mode:'remove'}),profile);
+ await quick('Unsaved password fixture');await expect(page.getByLabel('认证信息',{exact:true})).toBeVisible();await expect(unlockDialog()).toBeHidden();
+ await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await expect(page.locator('.terminal-cell.selected')).toContainText('fixture ready');
+ expect((await page.evaluate(()=>window.hornet.credentialStore.status())).unlocked).toBe(false);expect(await readFile(vaultPath,'utf8')).not.toContain('test-password');
  await page.screenshot({path:'test-results/linux-master-password.png'});
  console.log('Ordinary-user Linux master-password storage passed: real basic_text backend, encrypted persistence, cancellation rollback, restart unlock, wrong password, one unlock per process, SSH auto-login and relocking.');
 }catch(error){if(app)await page.screenshot({path:'test-results/linux-master-password-failure.png',timeout:5000}).catch(()=>{});throw error;}

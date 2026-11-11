@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { CredentialStoreStatus } from '../../../packages/contracts/credential-store';
+import type { Profile } from '../../../packages/contracts';
 
 export const useCredentialAccess=create<{mode:'setup'|'unlock'|null}>(()=>({mode:null}));
 let pending:{promise:Promise<void>;resolve:()=>void;reject:(error:Error)=>void}|undefined;
@@ -16,10 +17,14 @@ export async function ensureCredentialAccess(){
  if(status.mode==='master-password'||status.canSetup)await request(status);
  else throw new Error('VAULT_UNAVAILABLE');
 }
-export async function unlockSavedCredentials(){
+export async function unlockSavedCredentials(profile:Profile){
  if(!window.hornet.credentialStore)return;
+ if(profile.authType==='agent'||['telnet','rlogin'].includes(profile.protocol??''))return;
  const status=await window.hornet.credentialStore.status();
- if(status.mode==='master-password'&&!status.unlocked)await request(status);
+ if(status.mode==='master-password'&&!status.unlocked){
+  if(!profile.session?.identityId&&!profile.session?.keyId&&!(await window.hornet.profiles.credentialStatus(profile.profileId)).saved)return;
+  await request(status);
+ }
 }
 export async function withCredentialAccess<T>(action:()=>Promise<T>):Promise<T>{
  try{return await action();}catch(error){
