@@ -50,7 +50,9 @@ try{
  await quick();unlock=unlockDialog();await unlock.getByLabel('主密码',{exact:true}).fill(master);await unlock.getByRole('button',{name:'解锁',exact:true}).click();await expect.poll(()=>server.shellCount).toBe(4);await expect(page.getByLabel('认证信息',{exact:true})).toHaveCount(0);
  expect(await readFile(keyPath,'utf8')).toBe(keyFile);expect(await page.evaluate(async()=>{const [profile]=await window.hornet.profiles.list();return (await window.hornet.profiles.revealPassword(profile.profileId,profile.revision)).password==='test-password';})).toBe(true);
  await page.evaluate(()=>window.hornet.auth.lock());
- await page.evaluate(profile=>window.hornet.profiles.save({...profile,profileId:crypto.randomUUID(),revision:0,name:'Unsaved password fixture'},0,{mode:'remove'}),profile);
+ await page.getByRole('button',{name:'新建会话',exact:true}).click();const manual=page.getByRole('dialog',{name:'新建连接',exact:true});
+ await manual.getByLabel('名称',{exact:true}).fill('Unsaved password fixture');await manual.getByLabel('主机',{exact:true}).fill('127.0.0.1');await manual.getByLabel('端口',{exact:true}).fill(String(server.port));await manual.getByLabel('用户名',{exact:true}).fill('tester');
+ await manual.getByRole('checkbox',{name:'保存密码',exact:true}).uncheck();await manual.getByRole('button',{name:'保存配置',exact:true}).click();await expect(manual).toBeHidden();
  await quick('Unsaved password fixture');await expect(page.getByLabel('认证信息',{exact:true})).toBeVisible();await expect(unlockDialog()).toBeHidden();
  await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await expect(page.locator('.terminal-cell.selected')).toContainText('fixture ready');
  expect((await page.evaluate(()=>window.hornet.credentialStore.status())).unlocked).toBe(false);expect(await readFile(vaultPath,'utf8')).not.toContain('test-password');
