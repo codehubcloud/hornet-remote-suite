@@ -836,3 +836,7 @@ test:terminal-tabs 另通过标签组、两种分屏方向、Ctrl+滚轮局部�
 增加共享凭据加密适配器：原有系统加密保持默认；Linux 无可用密钥环时允许设置主密码，通过 scrypt 派生密钥保护随机数据密钥，以 AES-256-GCM 保存连接密码、身份验证密码和私钥。重启后首次使用凭据提示解锁，手动锁定擦除内存数据密钥；错误密码、认证失败、取消和并发锁定不覆盖已有数据。已有系统密文继续兼容。密钥文件采用独占发布和 0600 权限，不保存主密码，不使用 basic_text 或固定密码持久化。
 
 Windows 上的原有 session-tabs 与 profile-password 桌面回归通过；加密单测验证密文、独立随机 nonce、重启、错误密码、认证标签篡改、锁定竞态、身份和连接共用存储、旧系统密文、重复初始化及文件损坏保护。新增 Linux 非 root 真机脚本，明确使用实际 basic_text 后端，整个加密和 SSH 保存/重启流程不替换 safeStorage。准备生成 0.0.39 Linux x86_64 测试包，尚未发布新的公开版本。
+
+最终 Linux 构建 https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42982232325 成功，产物源提交为 e8cbd4a52cd76aff0aaef9656c1f887e53d5ab6d。实际打包应用通过 SSH/SFTP、本地 Bash、下划线像素和原有凭据/标签回归；42 项 Linux 单测通过、1 项按平台跳过。新增测试核对进程为非 root 用户、实际 basic_text 后端，验证首次保存取消回滚、确认密码不一致、加密持久化及文件 0600 权限、重启后错误/正确主密码、同进程解锁一次、手动锁定与取消解锁；未保存密码的连接在凭据库锁定时仍可手动登录。此前增加手动登录检查时，测试通过 IPC 创建配置却未更新界面列表；改为通过完整界面创建后通过，未跳过应用行为检查。本机完整 npm run check 通过：63 个测试文件、287 项通过、2 项按平台跳过，以及类型、语言和构建检查；4 项发布脚本测试通过。
+
+已下载测试包到 src/release/0.0.39/Hornet-Remote-Suite-0.0.39-linux-x86_64.AppImage，核对为 ELF64 x86-64 / AppImage type 2，大小 132872374 字节，SHA-256 为 2ce301d1e4e2798d3782f8a4bbe90b5255821d1e6838af8e2fa4db3eafb86c7c，与构建摘要一致。日志及截图保留在 src/.cache/linux-master-password-0039/ 和 src/test-results/linux-master-password-0039/。本次仅交付测试包，未公开发布 0.0.39，未覆盖 0.0.38。
