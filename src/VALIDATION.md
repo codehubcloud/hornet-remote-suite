@@ -840,3 +840,7 @@ Windows 上的原有 session-tabs 与 profile-password 桌面回归通过；加�
 最终 Linux 构建 https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42982232325 成功，产物源提交为 e8cbd4a52cd76aff0aaef9656c1f887e53d5ab6d。实际打包应用通过 SSH/SFTP、本地 Bash、下划线像素和原有凭据/标签回归；42 项 Linux 单测通过、1 项按平台跳过。新增测试核对进程为非 root 用户、实际 basic_text 后端，验证首次保存取消回滚、确认密码不一致、加密持久化及文件 0600 权限、重启后错误/正确主密码、同进程解锁一次、手动锁定与取消解锁；未保存密码的连接在凭据库锁定时仍可手动登录。此前增加手动登录检查时，测试通过 IPC 创建配置却未更新界面列表；改为通过完整界面创建后通过，未跳过应用行为检查。本机完整 npm run check 通过：63 个测试文件、287 项通过、2 项按平台跳过，以及类型、语言和构建检查；4 项发布脚本测试通过。
 
 已下载测试包到 src/release/0.0.39/Hornet-Remote-Suite-0.0.39-linux-x86_64.AppImage，核对为 ELF64 x86-64 / AppImage type 2，大小 132872374 字节，SHA-256 为 2ce301d1e4e2798d3782f8a4bbe90b5255821d1e6838af8e2fa4db3eafb86c7c，与构建摘要一致。日志及截图保留在 src/.cache/linux-master-password-0039/ 和 src/test-results/linux-master-password-0039/。本次仅交付测试包，未公开发布 0.0.39，未覆盖 0.0.38。
+
+### 2026-11-11：0.0.39 正式发布准备
+
+用户验收测试包后明确授权正式发布。建立 release/0.0.39，修复八语发布说明编码，同步手动发布默认版本，并在正式流程两个 Linux 架构的实际打包程序中执行普通用户无密钥环主密码回归，Unix 单测加入共享凭据加密检查。版本一致性与 4 项发布脚本检查通过；沿用完整五目标、七安装包验收后发布流程。此条为发布准备，最终结果随后记录。
