@@ -844,3 +844,25 @@ Windows 上的原有 session-tabs 与 profile-password 桌面回归通过；加�
 ### 2026-11-11：0.0.39 正式发布准备
 
 用户验收测试包后明确授权正式发布。建立 release/0.0.39，修复八语发布说明编码，同步手动发布默认版本，并在正式流程两个 Linux 架构的实际打包程序中执行普通用户无密钥环主密码回归，Unix 单测加入共享凭据加密检查。版本一致性与 4 项发布脚本检查通过；沿用完整五目标、七安装包验收后发布流程。此条为发布准备，最终结果随后记录。
+
+### 2026-11-11：0.0.39 已正式发布并核对公开附件
+
+源码仓库 codehubcloud/hornet-remote-suite，分支 release/0.0.39，构建提交 3e24d0377a6d4cb9f90fb92ad252279c100d29a6。通过 workflow_dispatch 请求版本 0.0.39，并按本次用户发布授权设置 allow_public_source_release=true。[发布任务](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/42987112828) 在 attempt 2 成功：verify、Windows x64、macOS x64/ARM64、Linux x64/ARM64 及 publish 全部通过。verify 包含 63 个测试文件、287 项通过、2 项按平台跳过，以及类型、翻译、编译、真实文件拖放、会话确认、传输和安装器回归。
+
+attempt 1 的 Windows 程序启动、SSH/SFTP 和原生组件通过，但安装器启动确认测试等待窗口 90 秒超时；日志保留。四个其他目标完整通过。未修改源码，重跑失败目标后，真实 Windows 安装器在不同目录发现运行应用、取消保护、旧数据库升级和其余全部打包验收通过，再由原发布任务汇总七个安装包。没有跳过失败检查。Linux 两种架构均在普通非 root 用户及实际 basic_text 后端下通过主密码保存、取消回滚、密文与 0600 权限、重启解锁、错误密码、同进程一次解锁、手动锁定和 SSH 自动登录；同时通过原有系统凭据格式回归、下划线像素、本地 Shell 和标签拖动等完整检查。
+
+[公开 v0.0.39](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.39) 已确认是 stable / latest，七个安装包如下；另含 SHA256SUMS 与八语 release-notes.json，共九个非空附件。
+
+| 安装包 | 大小（字节） |
+| --- | ---: |
+| Hornet-Remote-Suite-0.0.39-windows-x64.exe | 105585035 |
+| Hornet-Remote-Suite-0.0.39-macos-x64.dmg | 141096923 |
+| Hornet-Remote-Suite-0.0.39-macos-arm64.dmg | 137225874 |
+| Hornet-Remote-Suite-0.0.39-linux-x86_64.AppImage | 132872392 |
+| Hornet-Remote-Suite-0.0.39-linux-arm64.AppImage | 134174898 |
+| Hornet-Remote-Suite-0.0.39-linux-amd64.deb | 103387264 |
+| Hornet-Remote-Suite-0.0.39-linux-arm64.deb | 98993756 |
+
+七个清单摘要与 GitHub 附件摘要全部一致，下载的 SHA256SUMS 和 release-notes.json 自身摘要也与公开元数据一致；八语说明与构建源码逐项一致，无编码损坏，公开正文仅英文。旧 v0.0.38 九个附件的名称、大小和摘要与发布前快照完全一致。下载仓 README 以 d0f8ddf 更新至 0.0.39，并读取远端确认一致。
+
+从公开 Release 下载 Linux x86_64 AppImage 到 src/release/0.0.39，确认 ELF64 x86-64 / AppImage type 2，SHA-256 为 1ccad3df31b5b0eec9f2ada2380a4b79c940e62a89ff200e6911a27da37fa541，已同步本机 .sha256 文件。此处正式包替代先前测试产物，摘要以本条为准。元数据、两次运行记录、失败与成功日志和核对结果保存在 src/.cache/release-0039/。本机为 Windows，未在本机安装 Linux 包；运行验收在各目标云端执行。更新检查、下载校验和延后安装覆盖工作流夹具测试，未操作真实用户目录中的旧客户端。商业签名、Apple 公证和真实远端硬件不在本次验收范围。
