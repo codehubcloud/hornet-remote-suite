@@ -13,8 +13,11 @@ for(const [name,content]of [['same.txt','REMOTE OLD'],['download.txt','REMOTE NE
 await mkdir(join(local,'bundle'));await writeFile(join(local,'bundle','nested.txt'),'NEW NESTED');server.directories.add('/bundle');server.files.set('/bundle/nested.txt',Buffer.from('OLD NESTED'));
 await writeFile(join(local,'menu-local.txt'),'LOCAL MENU');server.files.set('/menu-remote.txt',Buffer.from('REMOTE MENU'));
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;let app;
+let executable=process.env.HORNET_PACKAGED_EXECUTABLE;
+if(!executable&&process.argv.includes('--packaged'))executable=process.platform==='win32'?resolve('release/win-unpacked/Hornet Remote Suite.exe'):process.platform==='darwin'?resolve('release',process.arch==='arm64'?'mac-arm64':'mac','Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite'):resolve('release',process.arch==='arm64'?'linux-arm64-unpacked':'linux-unpacked','hornet-remote-suite');
 try{
- app=await electron.launch({args:process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});
+ app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});
+ await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.webContents.setBackgroundThrottling(false);window.showInactive();}});
  await app.evaluate(({net})=>{const fetch=net.fetch.bind(net);net.fetch=(url,options)=>String(url).startsWith('https://api.github.com/repos/codehubcloud/hornet-remote-suite-release/')?Promise.reject(new Error('Offline update fixture')):fetch(url,options);});
  const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();await page.getByLabel('名称',{exact:true}).fill('Transfer UI fixture');await page.getByRole('button',{name:'保存并连接',exact:true}).click();await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();
