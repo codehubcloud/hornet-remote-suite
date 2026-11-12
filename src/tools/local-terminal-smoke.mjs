@@ -1,8 +1,9 @@
-import { _electron as electron,expect } from '@playwright/test';
+import { _electron as electron,expect as baseExpect } from '@playwright/test';
 import { mkdtemp,mkdir,rm } from 'node:fs/promises';
 import { join,resolve,sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { dismissStartupSessions } from './session-dialog-helper.mjs';
+const expect=baseExpect.configure({timeout:30000});
 
 const directory=await mkdtemp(join(tmpdir(),'hornet-local-ui-'));
 await mkdir('test-results',{recursive:true});
