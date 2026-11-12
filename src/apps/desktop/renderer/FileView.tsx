@@ -20,7 +20,7 @@ export function FileView({view,compact=false,heading,followTarget,onDirectory,up
  const ftp=view.profile.protocol==='ftp',s3=!!view.profile.session?.s3;
  const [selected,setSelected]=useState<string[]>([]),[batch,setBatch]=useState(false);
  const [menu,setMenu]=useState<{file:FileEntry;x:number;y:number;anchor:HTMLElement}|null>(null);
- const request=useRef(0),wasFollowing=useRef(false),location=useRef('.'),listedPath=useRef('.');
+ const request=useRef(0),wasFollowing=useRef(false),location=useRef('.'),listedPath=useRef('.'),loaded=useRef(false);
  const [followError,setFollowError]=useState('');
  const [filter,setFilter]=useState(''),filterInput=useRef<HTMLInputElement>(null);
  const [filterOpen,setFilterOpen]=useState(false),toolbar=!!heading&&!compact;
@@ -29,7 +29,7 @@ export function FileView({view,compact=false,heading,followTarget,onDirectory,up
  const [path,setPath]=useState('.'),[busy,setBusy]=useState(false);
  const [operation,setOperation]=useState<{kind:'mkdir'|'rename'|'chmod';file?:FileEntry}|null>(null),[name,setName]=useState('');
  const fail=useStore(s=>s.fail);
- const drop=useFileDrop(!busy,value=>value.source==='local',async value=>{await pasteToRemote(value,view.connectionId,page.path);},async files=>{const destination=page.path;const grants=await window.hornet.fileDrag.dropped(files),batch:TransferBatch={};for(const grant of grants){if(batch.cancelled)break;await queueTransfer({connectionId:view.connectionId,direction:'upload',pathGrantId:grant.pathGrantId,remotePath:(destination==='/'?'':destination)+'/'+grant.name},batch);}},fail);
+ const drop=useFileDrop(!busy||loaded.current&&location.current===page.path,value=>value.source==='local',async value=>{await pasteToRemote(value,view.connectionId,page.path);},async files=>{const destination=page.path;const grants=await window.hornet.fileDrag.dropped(files),batch:TransferBatch={};for(const grant of grants){if(batch.cancelled)break;await queueTransfer({connectionId:view.connectionId,direction:'upload',pathGrantId:grant.pathGrantId,remotePath:(destination==='/'?'':destination)+'/'+grant.name},batch);}},fail);
  const selectable=(file:FileEntry)=>file.kind==='file'||(!s3&&file.kind==='directory'&&!!downloadSelection);
  const chosen=selected.length===1?page.entries.find(file=>file.path===selected[0]):undefined;
  const identity=(s3?'AWS S3':ftp?(view.profile.ftpSecurity==='none'?'FTP':'FTPS'):'SFTP')+' · '+(s3?view.profile.host:view.profile.username+'@'+view.profile.host);
@@ -43,8 +43,8 @@ export function FileView({view,compact=false,heading,followTarget,onDirectory,up
  ]:[];
  // A same-directory refresh keeps its resolved transfer destination. Only
  // navigation invalidates it while the next directory is being listed.
- async function load(path:string,quiet=false){const current=++request.current;location.current=path;if(path!==listedPath.current)onDirectory?.(null);setBusy(true);try{const p=await window.hornet.file.list(view.connectionId,path);record('LIST '+p.path);if(current===request.current){location.current=p.path;setPage(p);setPath(p.path);setSelected(old=>p.path===listedPath.current?old.filter(path=>p.entries.some(entry=>entry.path===path)):[]);listedPath.current=p.path;onDirectory?.(p.path);setFollowError('');}}catch(e){if(current===request.current){if(quiet)setFollowError(e instanceof Error?e.message:tr("无法跟随目录"));else {record(String(e),true);fail(e);}}}finally{if(current===request.current)setBusy(false);}}
- useEffect(()=>{setSelected([]);listedPath.current='.';void load(view.profile.session?.remoteDirectory??'.');return()=>{request.current++;};},[view.connectionId]);
+ async function load(path:string,quiet=false){const current=++request.current;location.current=path;if(path!==listedPath.current)onDirectory?.(null);setBusy(true);try{const p=await window.hornet.file.list(view.connectionId,path);record('LIST '+p.path);if(current===request.current){loaded.current=true;location.current=p.path;setPage(p);setPath(p.path);setSelected(old=>p.path===listedPath.current?old.filter(path=>p.entries.some(entry=>entry.path===path)):[]);listedPath.current=p.path;onDirectory?.(p.path);setFollowError('');}}catch(e){if(current===request.current){if(quiet)setFollowError(e instanceof Error?e.message:tr("无法跟随目录"));else {record(String(e),true);fail(e);}}}finally{if(current===request.current)setBusy(false);}}
+ useEffect(()=>{loaded.current=false;onDirectory?.(null);setSelected([]);listedPath.current='.';void load(view.profile.session?.remoteDirectory??'.');return()=>{request.current++;};},[view.connectionId]);
  useEffect(()=>{if(followTarget)void load(followTarget.path,true);else if(wasFollowing.current){request.current++;location.current=page.path;setPath(page.path);setBusy(false);setFollowError('');onDirectory?.(page.path);}wasFollowing.current=Boolean(followTarget);},[followTarget?.path,followTarget?.terminalId]);
  useEffect(()=>window.hornet.onEvent(event=>{if(event.type==='task.state'&&event.task.profileId===view.profile.profileId&&['succeeded','failed','conflict','cancelled','paused'].includes(event.task.state)){record(event.task.direction.toUpperCase()+' '+event.task.name+' · '+event.task.state+(event.task.error?' · '+event.task.error:''),event.task.state==='failed'||event.task.state==='conflict');if(event.task.direction==='upload'&&event.task.state==='succeeded'&&compact)void load(location.current);}}),[view.profile.profileId,view.id,compact]);
  useEffect(()=>{if(refreshKey)void load(location.current);},[refreshKey]);
