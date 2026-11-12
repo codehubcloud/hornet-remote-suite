@@ -186,6 +186,7 @@ async function setupIpc(){
         case 'treeTransfer.preview':data=await treeTransfers.preview('local-user',treeRequestSchema.parse(m.payload));break;
         case 'treeTransfer.execute':data=await treeTransfers.execute('local-user',z.object({planId:z.string().uuid()}).strict().parse(m.payload).planId);break;
         case 'treeTransfer.discard':treeTransfers.discard('local-user',z.object({planId:z.string().uuid()}).strict().parse(m.payload).planId);data=null;break;
+        case 'localFiles.home':data=await localFiles.choose('local-user',app.getPath('home'));break;
         case 'localFiles.choose':{
           const selected=await dialog.showOpenDialog(window!,{title:'选择本地文件工作目录',properties:['openDirectory']});
           data=selected.canceled||!selected.filePaths[0]?null:await localFiles.choose('local-user',selected.filePaths[0]);break;

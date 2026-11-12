@@ -11,9 +11,12 @@ const data=await mkdtemp(join(tmpdir(),'hornet-transfer-ui-')),local=join(data,'
 for(const [name,content]of [['same.txt','LOCAL NEW'],['download.txt','LOCAL OLD'],['a.txt','LOCAL A'],['b.txt','LOCAL B']])await writeFile(join(local,name),content);
 for(const [name,content]of [['same.txt','REMOTE OLD'],['download.txt','REMOTE NEW'],['a.txt','REMOTE A'],['b.txt','REMOTE B']])server.files.set('/'+name,Buffer.from(content));
 await mkdir(join(local,'bundle'));await writeFile(join(local,'bundle','nested.txt'),'NEW NESTED');server.directories.add('/bundle');server.files.set('/bundle/nested.txt',Buffer.from('OLD NESTED'));
+await writeFile(join(local,'menu-local.txt'),'LOCAL MENU');server.files.set('/menu-remote.txt',Buffer.from('REMOTE MENU'));
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;let app;
 try{
- app=await electron.launch({args:process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ app=await electron.launch({args:process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});
+ await app.evaluate(({net})=>{const fetch=net.fetch.bind(net);net.fetch=(url,options)=>String(url).startsWith('https://api.github.com/repos/codehubcloud/hornet-remote-suite-release/')?Promise.reject(new Error('Offline update fixture')):fetch(url,options);});
+ const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();await page.getByLabel('名称',{exact:true}).fill('Transfer UI fixture');await page.getByRole('button',{name:'保存并连接',exact:true}).click();await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();
  const tasks=page.getByRole('region',{name:'任务中心',exact:true}),sidebar=page.locator('.terminal-files');await expect(tasks).toHaveAttribute('data-dock','left');await tasks.getByRole('button',{name:'折叠任务中心',exact:true}).click();const terminalBefore=await page.locator('.terminal-pane').boundingBox();
  await page.evaluate(()=>{const input=document.createElement('input');input.type='file';input.id='upload-source';input.hidden=true;document.body.append(input);});await page.locator('#upload-source').setInputFiles(external);const transfer=await page.evaluateHandle(()=>{const value=new DataTransfer();value.items.add(document.querySelector('#upload-source').files[0]);return value;});await page.locator('.files-compact').dispatchEvent('drop',{dataTransfer:transfer});await transfer.dispose();
@@ -49,6 +52,16 @@ try{
  await chooseLocal.click();
  const leftRow=name=>left.getByRole('row').filter({has:page.getByRole('checkbox',{name:'选择本地文件 '+name,exact:true})}),rightRow=name=>right.getByRole('row').filter({has:page.getByRole('checkbox',{name:'选择远端文件 '+name,exact:true})});
  await expect(left.getByLabel('选择本地文件 same.txt',{exact:true})).toBeVisible();
+ // Context actions target the clicked row, including when another file was selected.
+ await left.getByLabel('选择本地文件 same.txt',{exact:true}).check();
+ await leftRow('menu-local.txt').click({button:'right'});await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();await page.getByRole('menuitem',{name:'重命名',exact:true}).click();
+ await page.locator('.modal').getByLabel('名称',{exact:true}).fill('menu-renamed.txt');await page.locator('.modal').getByRole('button',{name:'保存',exact:true}).click();
+ await expect(leftRow('menu-renamed.txt')).toBeVisible();expect(await readFile(join(local,'same.txt'),'utf8')).toBe('LOCAL NEW');
+ await leftRow('menu-renamed.txt').focus();await page.keyboard.press('Shift+F10');await expect(page.getByRole('menuitem',{name:'上传',exact:true})).toBeFocused();await page.keyboard.press('Enter');await expect.poll(()=>server.files.get('/menu-renamed.txt')?.toString()).toBe('LOCAL MENU');
+ await leftRow('menu-renamed.txt').click({button:'right'});page.once('dialog',dialog=>dialog.accept());await page.getByRole('menuitem',{name:'删除',exact:true}).click();await expect(leftRow('menu-renamed.txt')).toHaveCount(0);
+ await rightRow('menu-remote.txt').click({button:'right'});await page.getByRole('menuitem',{name:'重命名',exact:true}).click();await page.locator('.modal').getByLabel('名称',{exact:true}).fill('menu-remote-renamed.txt');await page.locator('.modal').getByRole('button',{name:'确认',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt')).toBeVisible();
+ await rightRow('menu-remote-renamed.txt').focus();await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'权限',exact:true}).click();await page.locator('.modal').getByLabel('八进制权限',{exact:true}).fill('600');await page.locator('.modal').getByRole('button',{name:'确认',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt').locator('.mono')).toHaveText('600');
+ await rightRow('menu-remote-renamed.txt').click({button:'right'});page.once('dialog',dialog=>dialog.accept());await page.getByRole('menuitem',{name:'删除',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt')).toHaveCount(0);expect(server.files.has('/menu-remote-renamed.txt')).toBe(false);
  const chrome=await page.evaluate(()=>['.local-file-pane','.remote-file-pane'].map(selector=>{const pane=document.querySelector(selector),list=pane.querySelector('.table-scroll');return {height:list.getBoundingClientRect().top-pane.getBoundingClientRect().top,top:list.getBoundingClientRect().top};}));
  expect(chrome.every(pane=>pane.height<=76)).toBe(true);expect(Math.abs(chrome[0].top-chrome[1].top)).toBeLessThanOrEqual(2);
  for(const [pane,label,query]of [[left,'筛选本地文件','same.txt'],[right,'筛选当前目录','download.txt']]){
@@ -63,7 +76,7 @@ try{
  await choose('rename','../escape.txt');await expect(conflict.getByRole('alert')).toContainText('请输入有效的文件名');await choose('rename','same.txt');await expect(conflict.getByRole('alert')).toContainText('该名称已存在');await expect(conflict).toBeVisible();await choose('rename','same-custom.txt');await expect.poll(()=>server.files.get('/same-custom.txt')?.toString()).toBe('LOCAL NEW');expect(server.files.get('/same.txt').toString()).toBe('REMOTE OLD');expect(await readFile(join(local,'same.txt'),'utf8')).toBe('LOCAL NEW');
  await expect(tasks.getByRole('table',{name:'文件传输列表'})).toBeVisible();await expect(tasks.getByRole('columnheader',{name:'速度',exact:true})).toBeVisible();await expect(tasks.getByRole('columnheader',{name:'预计剩余时间',exact:true})).toBeVisible();
  await leftRow('same.txt').dragTo(right);await expect(conflict).toBeVisible();await choose('replace');await expect.poll(()=>server.files.get('/same.txt')?.toString()).toBe('LOCAL NEW');
- async function download(){await rightRow('download.txt').getByRole('button',{name:'文件操作 download.txt',exact:true}).click();await page.getByRole('menuitem',{name:'下载',exact:true}).click();await expect(conflict).toBeVisible();}
+ async function download(){await rightRow('download.txt').click({button:'right'});await page.getByRole('menuitem',{name:'下载',exact:true}).click();await expect(conflict).toBeVisible();}
  await download();await choose('skip');expect(await readFile(join(local,'download.txt'),'utf8')).toBe('LOCAL OLD');
  await download();await choose('replace');await expect.poll(()=>readFile(join(local,'download.txt'),'utf8')).toBe('REMOTE NEW');
  await rightRow('download.txt').dragTo(left);await expect(conflict).toBeVisible();await choose('rename');await expect.poll(async()=>{try{return await readFile(join(local,'download (1).txt'),'utf8');}catch{return '';}}).toBe('REMOTE NEW');
