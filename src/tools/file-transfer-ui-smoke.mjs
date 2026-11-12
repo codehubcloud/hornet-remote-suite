@@ -24,7 +24,13 @@ try{
  const tasks=page.getByRole('region',{name:'任务中心',exact:true}),sidebar=page.locator('.terminal-files');await expect(tasks).toHaveAttribute('data-dock','left');await tasks.getByRole('button',{name:'折叠任务中心',exact:true}).click();const terminalBefore=await page.locator('.terminal-pane').boundingBox();
  await page.evaluate(()=>{const input=document.createElement('input');input.type='file';input.id='upload-source';input.hidden=true;document.body.append(input);});await page.locator('#upload-source').setInputFiles(external);const transfer=await page.evaluateHandle(()=>{const value=new DataTransfer();value.items.add(document.querySelector('#upload-source').files[0]);return value;});await page.locator('.files-compact').dispatchEvent('drop',{dataTransfer:transfer});await transfer.dispose();
  await expect(tasks).toHaveAttribute('data-dock','left');await expect(sidebar.getByRole('region',{name:'任务中心',exact:true})).toBeVisible();
- const terminalAfter=await page.locator('.terminal-pane').boundingBox(),fileBox=await sidebar.locator('.workspace-file-views').boundingBox(),taskBox=await tasks.boundingBox();expect(Math.abs(terminalAfter.height-terminalBefore.height)).toBeLessThanOrEqual(1);expect(taskBox.y).toBeGreaterThanOrEqual(fileBox.y+fileBox.height-1);expect(taskBox.x+taskBox.width).toBeLessThanOrEqual(terminalAfter.x);
+ // A new task expands the dock asynchronously. Read all geometry in one frame
+ // so the comparison cannot mix collapsed and expanded layouts.
+ await expect(tasks).not.toHaveClass(/tasks-collapsed/);
+ await expect.poll(()=>page.evaluate(before=>{
+  const terminal=document.querySelector('.terminal-pane').getBoundingClientRect(),files=document.querySelector('.terminal-files .workspace-file-views').getBoundingClientRect(),tasks=document.querySelector('.terminal-files [aria-label="任务中心"]').getBoundingClientRect();
+  return Math.abs(terminal.height-before)<=1&&tasks.top>=files.bottom-1&&tasks.right<=terminal.left;
+ },terminalBefore.height)).toBe(true);
  await expect.poll(()=>page.evaluate(async()=>(await window.hornet.task.list()).some(task=>task.name==='progress.bin'&&task.state==='running'&&task.transferredBytes>0)),{timeout:30000}).toBe(true);
  await expect(tasks).toContainText(/(?:KiB|MiB)\/s/);await page.screenshot({path:'test-results/file-transfer-progress.png'});
  await tasks.locator('.task').filter({hasText:'progress.bin'}).click({button:'right'});
