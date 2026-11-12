@@ -1,5 +1,30 @@
 # 核心版本验证记录
 
+### 2026-11-12：0.0.40 已正式发布并核对公开附件
+
+源码仓库 codehubcloud/hornet-remote-suite，分支 release/0.0.40。应用基线提交为 8676c4127e0d9e7036c209da46eeb6f15516da0e，[原任务](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43259938067) 的 verify 与 macOS x64/ARM64、Linux x64/ARM64 完整构建和实际包验收通过。Windows 测试补全提交为 a66a8fb1cc12713ebfee400a7d0a824e7e5d4b57，[补全任务](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43269800194) 在 attempt 2 成功：构建输入核对、完整 Windows 构建验收及 publish 全部通过。补全任务严格限制与应用基线的差异只涉及两份测试脚本、补全工作流和本验证记录，应用源码、依赖、版本、运行时及打包输入保持一致。
+
+原任务曾遇到 Windows 安装器夹具关闭测试进程失败，本机相同生命周期检查通过后，原提交重跑 verify 成功。Windows 实际包的文件栏检查随后在主目录尚未读完时达到新增断言的默认 5 秒上限；重跑后文件栏通过，既有帮助测试又出现模拟大文件进度被真实夹具后续进度覆盖的竞态。测试脚本将启动断言等待与其他检查统一为 30 秒，并在检查模拟进度时暂停字节流，完成检查后继续真实下载和校验。本机帮助与本地终端完整流程通过。补全首轮在真实安装器启动探测达到 90 秒等待上限，本机最终包的同项及全部 17 项实际包检查通过后，对同一补全提交重跑失败目标，全部检查通过。未跳过失败检查，四个原生平台只复用相同应用输入且已通过完整验收的产物。
+
+五个目标的实际程序均通过默认本地文件栏、目录操作、Shift+F10、双侧重命名/删除/传输及 400 毫秒目录读取延迟回归，并保留完整原生 Shell、升级、断线、凭据、帮助、退出和菜单验收。所有检查成功后，使用原发布脚本汇总七个安装包，生成校验清单、上传八语说明并公开为 stable / latest。
+
+[公开 v0.0.40](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.40) 已完成核对，安装包如下；另含 SHA256SUMS 和 release-notes.json，共九个非空附件。
+
+| 安装包 | 大小（字节） |
+| --- | ---: |
+| Hornet-Remote-Suite-0.0.40-linux-amd64.deb | 103388076 |
+| Hornet-Remote-Suite-0.0.40-linux-arm64.AppImage | 134175084 |
+| Hornet-Remote-Suite-0.0.40-linux-arm64.deb | 98913532 |
+| Hornet-Remote-Suite-0.0.40-linux-x86_64.AppImage | 132872492 |
+| Hornet-Remote-Suite-0.0.40-macos-arm64.dmg | 137229553 |
+| Hornet-Remote-Suite-0.0.40-macos-x64.dmg | 141100364 |
+| Hornet-Remote-Suite-0.0.40-windows-x64.exe | 105586731 |
+
+已下载并核对 SHA256SUMS 和 release-notes.json 自身的 SHA-256；清单中的七个安装包摘要与 GitHub 附件摘要全部一致，八语说明与源码逐项一致，公开正文仅英文。再次读取 v0.0.39，其九个附件的名称、大小和摘要保持不变。公开下载 README 以 b6cc14f4d60a02c723ac208db7ec60ee1ed05f97 更新至 0.0.40，并读取远端确认内容一致。
+
+元数据、失败日志、任务日志和公开核对结果保存在 src/.cache/release-0040/。本机另从相同应用输入构建 Windows 包，并通过与云端一致的全部 17 项实际包回归；最终公开包的运行验收在各目标云端执行，测试使用隔离配置与临时操作目录。商业签名、Apple 公证和真实远端硬件沿用既有发布范围。
+
+
 ### 2026-11-12：0.0.40 文件栏与右键菜单发布准备
 
 以已发布的 release/0.0.39 为基线合入本地终端文件栏与文件菜单修复，保留 Unix 本地 Shell、macOS PTY 辅助程序和 Linux 主密码存储修复。Windows、Linux、macOS 本地终端默认显示用户主目录文件栏，按终端保留显示状态；本地文件页及侧栏共用右键菜单，重命名/删除绑定点击目标，远端增加目录下载菜单并遵守协议及忙碌状态限制。
