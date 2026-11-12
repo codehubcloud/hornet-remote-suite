@@ -28,7 +28,11 @@ try{
  await app.evaluate(({net})=>{const fetch=net.fetch.bind(net);net.fetch=(url,options)=>String(url).startsWith('https://api.github.com/repos/codehubcloud/hornet-remote-suite-release/')?Promise.reject(new Error('Offline update fixture')):fetch(url,options);});
  const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();await page.getByLabel('名称',{exact:true}).fill('Transfer UI fixture');await page.getByRole('button',{name:'保存并连接',exact:true}).click();await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();
- const tasks=page.getByRole('region',{name:'任务中心',exact:true}),sidebar=page.locator('.terminal-files');await expect(tasks).toHaveAttribute('data-dock','left');await tasks.getByRole('button',{name:'折叠任务中心',exact:true}).click();const terminalBefore=await page.locator('.terminal-pane').boundingBox();
+ const tasks=page.getByRole('region',{name:'任务中心',exact:true}),sidebar=page.locator('.terminal-files');await expect(tasks).toHaveAttribute('data-dock','left');
+ // Resolve the initial directory before testing an external-file drop. Later
+ // refresh tests deliberately overlap listing with context actions and uploads.
+ await expect(sidebar.locator('.table-scroll').getByText('hello.txt',{exact:false})).toBeVisible();
+ await tasks.getByRole('button',{name:'折叠任务中心',exact:true}).click();const terminalBefore=await page.locator('.terminal-pane').boundingBox();
  await page.evaluate(()=>{const input=document.createElement('input');input.type='file';input.id='upload-source';input.hidden=true;document.body.append(input);});await page.locator('#upload-source').setInputFiles(external);const transfer=await page.evaluateHandle(()=>{const value=new DataTransfer();value.items.add(document.querySelector('#upload-source').files[0]);return value;});await page.locator('.files-compact').dispatchEvent('drop',{dataTransfer:transfer});await transfer.dispose();
  await expect(tasks).toHaveAttribute('data-dock','left');await expect(sidebar.getByRole('region',{name:'任务中心',exact:true})).toBeVisible();
  // A new task expands the dock asynchronously. Read all geometry in one frame
@@ -68,6 +72,7 @@ try{
  await chooseLocal.click();
  const leftRow=name=>left.getByRole('row').filter({has:page.getByRole('checkbox',{name:'选择本地文件 '+name,exact:true})}),rightRow=name=>right.getByRole('row').filter({has:page.getByRole('checkbox',{name:'选择远端文件 '+name,exact:true})});
  await expect(left.getByLabel('选择本地文件 same.txt',{exact:true})).toBeVisible();
+ await expect(rightRow('menu-remote.txt')).toBeVisible();
  // Context actions target the clicked row, including when another file was selected.
  await left.getByLabel('选择本地文件 same.txt',{exact:true}).check();
  await leftRow('menu-local.txt').click({button:'right'});await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();await page.getByRole('menuitem',{name:'重命名',exact:true}).click();
