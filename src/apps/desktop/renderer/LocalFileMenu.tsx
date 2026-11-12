@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { LocalDirectory } from '../../../packages/contracts/local-files';
 import { ContextMenu, type MenuItem } from './MenuBar';
 import { useFileClipboard } from './file-clipboard';
@@ -10,8 +10,9 @@ export function useLocalFileMenu({directory,busy,selected,select,open,rename,rem
  mkdir:()=>void;refresh:()=>void;paste?:()=>void;upload?:(paths:string[])=>void;
 }){
  const [menu,setMenu]=useState<{file?:Entry;paths:string[];x:number;y:number;anchor:HTMLElement}|null>(null);
+ useEffect(()=>setMenu(null),[directory?.rootId,directory?.path]);
  function show(event:MouseEvent<HTMLElement>|KeyboardEvent<HTMLElement>,file?:Entry){
-  event.preventDefault();event.stopPropagation();if(busy||!directory)return;
+  event.preventDefault();event.stopPropagation();if(!directory)return;
   const paths=file?(selected.includes(file.path)?selected:[file.path]):[];
   select(paths);
   const rect=event.currentTarget.getBoundingClientRect();

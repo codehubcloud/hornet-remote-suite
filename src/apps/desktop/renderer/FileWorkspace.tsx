@@ -80,13 +80,13 @@ export function FileWorkspace({view}:{view:View}){
   copy:busy||!local||!selected.length?undefined:()=>useFileClipboard.getState().set({source:'local',rootId:local.rootId,paths:[...selected]}),
   paste:busy||!local||!clipboard?undefined:()=>void run(async()=>{await pasteToLocal(clipboard,local);await load(local.path);}),
   selectAll:local?()=>setSelected(local.entries.filter(entry=>entry.kind==='file'||entry.kind==='directory').map(entry=>entry.path)):undefined,search:()=>{setFilterOpen(true);filterInput.current?.focus();},
-  upload:busy||!local||!selected.length?undefined:()=>void upload(),
+  upload:busy||!local||!remotePath||!selected.length?undefined:()=>void upload(),
   mkdir:busy||!local?undefined:()=>{setLocalOp('mkdir');setName('');},
   rename:busy||!local||!one?undefined:()=>{setLocalOp('rename');setRenamePath(one.path);setName(one.name);},
   remove:busy||!local||!one?undefined:()=>{if(window.confirm(tr('删除所选本地文件或空目录？')+' '+one.name))void run(async()=>{await window.hornet.localFiles.remove(local.rootId,one.path);await load(local.path);});},
-  syncUpload:ftp||s3||busy||!local?undefined:()=>void run(()=>compare('upload')),
-  syncBoth:ftp||s3||busy||!local?undefined:()=>void run(()=>compare('bidirectional',undefined,'newer')),
-  syncDownload:ftp||s3||busy||!local?undefined:()=>void run(()=>compare('download'))
+  syncUpload:ftp||s3||busy||!local||!remotePath?undefined:()=>void run(()=>compare('upload')),
+  syncBoth:ftp||s3||busy||!local||!remotePath?undefined:()=>void run(()=>compare('bidirectional',undefined,'newer')),
+  syncDownload:ftp||s3||busy||!local||!remotePath?undefined:()=>void run(()=>compare('download'))
  });});
  useEffect(()=>()=>useWorkspaceCommands.getState().remove(view.id+':local'),[view.id]);
  const localMenu=useLocalFileMenu({directory:local,busy,selected,select:setSelected,
@@ -104,7 +104,7 @@ export function FileWorkspace({view}:{view:View}){
    <div className="file-panel-heading"><strong title={local?.rootPath}>{tr("本地文件")}</strong><span className="file-pane-meta">{local&&local.entries.length+tr(' 个条目')}</span><div className="file-pane-actions">
     <FileToolButton icon="folder" label={tr('选择本地目录')} disabled={busy} onClick={()=>void choose()}/>
     {local&&<><FileToolButton icon="mkdir" label={tr('新建本地目录')} disabled={busy} onClick={()=>{setLocalOp('mkdir');setName('');}}/>
-    <FileToolButton icon="upload" label={tr('上传所选（')+selected.length+'）→'} count={selected.length} className="primary" disabled={busy||!selected.length} onClick={()=>void upload()}/>
+    <FileToolButton icon="upload" label={tr('上传所选（')+selected.length+'）→'} count={selected.length} className="primary" disabled={busy||!remotePath||!selected.length} onClick={()=>void upload()}/>
     <FileToolButton icon="filter" label={tr('筛选本地文件')} aria-expanded={filterOpen} aria-pressed={filterOpen} onClick={()=>{setFilterOpen(value=>!value);if(filterOpen)setFilter('');}}/></>}
    </div></div>
    {local?<>

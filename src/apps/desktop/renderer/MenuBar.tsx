@@ -28,7 +28,8 @@ export function ContextMenu({items,label,x,y,dismiss,anchor}:{items:MenuItem[];l
 function Popup({items,label,dismiss,back,move,point}:{items:MenuItem[];label:string;dismiss:()=>void;back?:()=>void;move?:(direction:number)=>void;point?:{x:number;y:number}}){
  const [child,setChild]=useState<number|null>(null),ref=useRef<HTMLDivElement>(null),[position,setPosition]=useState<{left:number;top:number}>();
  useLayoutEffect(()=>{const node=ref.current;if(!node)return;setPosition(menuPosition(node.parentElement!.getBoundingClientRect(),{width:node.offsetWidth,height:node.offsetHeight},{width:window.innerWidth,height:window.innerHeight},!!back,point));},[label,point?.x,point?.y]);
- useEffect(()=>{ref.current?.querySelector<HTMLButtonElement>(':scope > .menu-entry > button:not(:disabled)')?.focus({preventScroll:true});},[]);
+ const hasEnabledItem=items.some(item=>!item.disabled);
+ useEffect(()=>{ref.current?.querySelector<HTMLButtonElement>(':scope > .menu-entry > button:not(:disabled)')?.focus({preventScroll:true});},[hasEnabledItem]);
  return <div ref={ref} style={position} role="menu" aria-label={tr(label)} className={'session-menu-popup reference-popup'+(back?' nested-menu':'')} onKeyDown={e=>{
   if((e.target as HTMLElement).closest('[role=menu]')!==e.currentTarget)return;
   const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > .menu-entry > button:not(:disabled)')),index=buttons.indexOf(document.activeElement as HTMLButtonElement);

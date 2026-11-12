@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { dismissStartupSessions } from './session-dialog-helper.mjs';
 await mkdir('test-results',{recursive:true});await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/file-transfer-ui-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
-const server=await createRequire(import.meta.url)(resolve('test-results/file-transfer-ui-fixture.cjs')).sshFixture({atomicRename:true,writeDelay:15,remoteHash:'supported',hashDelayMs:150});
+const server=await createRequire(import.meta.url)(resolve('test-results/file-transfer-ui-fixture.cjs')).sshFixture({atomicRename:true,writeDelay:15,remoteHash:'supported',hashDelayMs:150,directoryReadDelayMs:400});
 const data=await mkdtemp(join(tmpdir(),'hornet-transfer-ui-')),local=join(data,'local'),external=join(data,'progress.bin');await mkdir(local);await writeFile(external,Buffer.alloc(8*1024*1024,0x4a));
 for(const [name,content]of [['same.txt','LOCAL NEW'],['download.txt','LOCAL OLD'],['a.txt','LOCAL A'],['b.txt','LOCAL B']])await writeFile(join(local,name),content);
 for(const [name,content]of [['same.txt','REMOTE OLD'],['download.txt','REMOTE NEW'],['a.txt','REMOTE A'],['b.txt','REMOTE B']])server.files.set('/'+name,Buffer.from(content));
@@ -75,7 +75,10 @@ try{
  await expect(leftRow('menu-renamed.txt')).toBeVisible();expect(await readFile(join(local,'same.txt'),'utf8')).toBe('LOCAL NEW');
  await leftRow('menu-renamed.txt').focus();await page.keyboard.press('Shift+F10');await expect(page.getByRole('menuitem',{name:'上传',exact:true})).toBeFocused();await page.keyboard.press('Enter');await expect.poll(()=>server.files.get('/menu-renamed.txt')?.toString()).toBe('LOCAL MENU');
  await leftRow('menu-renamed.txt').click({button:'right'});page.once('dialog',dialog=>dialog.accept());await page.getByRole('menuitem',{name:'删除',exact:true}).click();await expect(leftRow('menu-renamed.txt')).toHaveCount(0);
- await rightRow('menu-remote.txt').click({button:'right'});await page.getByRole('menuitem',{name:'重命名',exact:true}).click();await page.locator('.modal').getByLabel('名称',{exact:true}).fill('menu-remote-renamed.txt');await page.locator('.modal').getByRole('button',{name:'确认',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt')).toBeVisible();
+ // Keep the menu available during a delayed same-directory refresh. Actions
+ // become enabled when listing completes, and the upload destination survives.
+ await right.getByRole('button',{name:'刷新',exact:true}).click();
+ await rightRow('menu-remote.txt').click({button:'right'});await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();await page.getByRole('menuitem',{name:'重命名',exact:true}).click();await page.locator('.modal').getByLabel('名称',{exact:true}).fill('menu-remote-renamed.txt');await page.locator('.modal').getByRole('button',{name:'确认',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt')).toBeVisible();
  await rightRow('menu-remote-renamed.txt').focus();await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'权限',exact:true}).click();await page.locator('.modal').getByLabel('八进制权限',{exact:true}).fill('600');await page.locator('.modal').getByRole('button',{name:'确认',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt').locator('.mono')).toHaveText('600');
  await rightRow('menu-remote-renamed.txt').click({button:'right'});page.once('dialog',dialog=>dialog.accept());await page.getByRole('menuitem',{name:'删除',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt')).toHaveCount(0);expect(server.files.has('/menu-remote-renamed.txt')).toBe(false);
  const chrome=await page.evaluate(()=>['.local-file-pane','.remote-file-pane'].map(selector=>{const pane=document.querySelector(selector),list=pane.querySelector('.table-scroll');return {height:list.getBoundingClientRect().top-pane.getBoundingClientRect().top,top:list.getBoundingClientRect().top};}));
