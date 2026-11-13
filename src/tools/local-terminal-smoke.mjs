@@ -51,7 +51,9 @@ try{
    await expect(browser.locator('.filebar strong')).toHaveAttribute('title',await realpath(directory));
    const id=await page.locator('.tab.active[data-tab-view-id]').getAttribute('data-tab-view-id');
    const execute=text=>page.evaluate(({id,text})=>window.dispatchEvent(new CustomEvent('hornet:terminal-action',{detail:{viewId:id,kind:'execute',text}})),{id,text});
-   const cd=path=>shell.id==='powershell'?"Set-Location -LiteralPath '"+path.replaceAll("'","''")+"'":shell.id==='cmd'?'cd /d "'+path+'"':"cd '"+path.replaceAll("'","'\\''")+"'";
+   // Match English Windows runners and user-selected legacy console encodings:
+   // directory reports must preserve Unicode independently of output code page.
+   const cd=path=>shell.id==='powershell'?"[Console]::OutputEncoding=[Text.Encoding]::ASCII; Set-Location -LiteralPath '"+path.replaceAll("'","''")+"'":shell.id==='cmd'?'cd /d "'+path+'"':"cd '"+path.replaceAll("'","'\\''")+"'";
    await execute(cd(nested));await expect(browser.locator('.filebar strong')).toHaveAttribute('title',nested);await expect(browser.getByRole('row').filter({hasText:'follow-marker.txt'})).toBeVisible();
    const terminalId=await selected.getAttribute('data-terminal-id');expect((await page.evaluate(id=>window.hornet.terminal.cwd(id),terminalId)).path).toBe(nested);
    await toggle.uncheck();await execute(cd(directory));await execute('echo FOLLOW_OFF_READY');await expect(selected.locator('.xterm-rows')).toContainText('FOLLOW_OFF_READY');await expect.poll(async()=> (await page.evaluate(id=>window.hornet.terminal.cwd(id),terminalId)).path).toBe(await realpath(directory));await expect(browser.locator('.filebar strong')).toHaveAttribute('title',nested);
@@ -63,7 +65,7 @@ try{
  await expect(page.getByRole('alert')).toHaveCount(0);
  console.log(`Local terminal UI passed on ${process.platform}: shell discovery, fallback, file sidebar, context actions and directory following in every installed native shell.`);
 }catch(error){
- if(app){const page=await app.firstWindow();console.error('Local terminal dialogs:',await page.getByRole('dialog').allTextContents());console.error('Local terminal alerts:',await page.getByRole('alert').allTextContents());await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.show();window.focus();}});await page.screenshot({path:'test-results/local-terminal-failure.png'}).catch(()=>{});}
+ if(app){const page=await app.firstWindow();console.error('Local terminal dialogs:',await page.getByRole('dialog').allTextContents());console.error('Local terminal alerts:',await page.getByRole('alert').allTextContents());console.error('Local terminal output:',await page.locator('.terminal-cell.selected .xterm-rows').allTextContents());await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.show();window.focus();}});await page.screenshot({path:'test-results/local-terminal-failure.png'}).catch(()=>{});}
  throw error;
 }finally{
  if(app)await app.evaluate(({app})=>app.exit(0));

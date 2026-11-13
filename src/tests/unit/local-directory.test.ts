@@ -30,11 +30,13 @@ it.each(['powershell','cmd'] as const)('tracks %s prompt reports across split PT
  const env:NodeJS.ProcessEnv={},tracker=localDirectory(config(shell),'C:\\initial',env,'');
  const script=shell==='cmd'?env.PROMPT!:Buffer.from(tracker.args.at(-1)!,'base64').toString('utf16le');
  const token=/hornet-cwd;([0-9a-f-]+);/.exec(script)![1];
- const report='\x1b]777;hornet-cwd;'+token+';D:\\中文 空格'+(shell==='cmd'?'\x1b\\':'\x07');
+ const encode=(path:string)=>shell==='powershell'?'b64:'+Buffer.from(path,'utf8').toString('base64'):path;
+ const report='\x1b]777;hornet-cwd;'+token+';'+encode('D:\\中文 空格')+(shell==='cmd'?'\x1b\\':'\x07');
+ if(shell==='powershell')expect([...report].every(character=>character.charCodeAt(0)<128)).toBe(true);
  for(const character of report)tracker.observe(character);
  expect(await tracker.cwd(4)).toEqual({path:'D:\\中文 空格'});
  tracker.observe('\x1b]777;hornet-cwd;foreign;C:\\wrong\x07');expect(await tracker.cwd(4)).toEqual({path:'D:\\中文 空格'});
- tracker.observe('\x1b]777;hornet-cwd;'+token+';C:\\next\x07');expect(await tracker.cwd(4)).toEqual({path:'C:\\next'});
+ tracker.observe('\x1b]777;hornet-cwd;'+token+';'+encode('C:\\next')+'\x07');expect(await tracker.cwd(4)).toEqual({path:'C:\\next'});
 });
 it('maps the authenticated WSL shell PID to its distribution UNC directory',async()=>{
  Object.defineProperty(process,'platform',{...platform,value:'win32'});

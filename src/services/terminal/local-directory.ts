@@ -23,7 +23,7 @@ export function localDirectory(config:LocalTerminalConfig,initial:string,env:Nod
  if(config.shell==='cmd')env.PROMPT='$E]777;hornet-cwd;'+token+';$P$E\\'+(env.PROMPT||'$P$G');
  if(config.shell==='powershell'){
   // PowerShell's provider location need not match the process working directory.
-  const script=`$global:HornetOriginalPrompt=$function:prompt; function global:prompt { [Console]::Write([char]27+']777;hornet-cwd;${token};'+$executionContext.SessionState.Path.CurrentFileSystemLocation.Path+[char]7); & $global:HornetOriginalPrompt }`;
+  const script=`$global:HornetOriginalPrompt=$function:prompt; function global:prompt { [Console]::Write([char]27+']777;hornet-cwd;${token};b64:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($executionContext.SessionState.Path.CurrentFileSystemLocation.Path))+[char]7); & $global:HornetOriginalPrompt }`;
   args.push('-NoExit','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64'));
  }
  if(config.shell==='wsl'){
@@ -42,7 +42,12 @@ export function localDirectory(config:LocalTerminalConfig,initial:string,env:Nod
    if(config.shell==='wsl'){
     const match=/^([^;\x00-\x1f\\/]+);([1-9]\d*)$/.exec(path);
     if(match)wsl={distribution:match[1],pid:match[2]};
-   }else if(path&&!/[\x00-\x1f\x7f]/.test(path)){reported=path;cached=undefined;}
+   }else{
+    // Console.Write uses PowerShell's console code page. An ASCII envelope
+    // preserves Unicode directories even with legacy or explicitly ASCII output.
+    const decoded=config.shell==='powershell'?(path.startsWith('b64:')?Buffer.from(path.slice(4),'base64').toString('utf8'):''):path;
+    if(decoded&&!/[\x00-\x1f\x7f]/.test(decoded)){reported=decoded;cached=undefined;}
+   }
   }
  }
  async function cwd(pid:number):Promise<{path:string|null;reason?:string}>{
