@@ -9,7 +9,7 @@ import { PathGrants } from '../../packages/security/path-grants';
 import type { LocalDirectory } from '../../packages/contracts/local-files';
 import { scanTree } from './tree';
 
-// Roots originate in the OS directory picker or the main process home directory. The renderer passes
+// Roots originate in the OS directory picker, main process home or an owned local terminal cwd. The renderer passes
 // an opaque root ID and relative paths; junctions cannot widen that grant.
 export class LocalFiles {
  private roots=new Map<string,{owner:string;path:string}>();

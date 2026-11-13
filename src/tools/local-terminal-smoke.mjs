@@ -1,11 +1,11 @@
 import { _electron as electron,expect as baseExpect } from '@playwright/test';
-import { mkdtemp,mkdir,rm } from 'node:fs/promises';
+import { mkdtemp,mkdir,rm,realpath,writeFile } from 'node:fs/promises';
 import { join,resolve,sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { dismissStartupSessions } from './session-dialog-helper.mjs';
 const expect=baseExpect.configure({timeout:30000});
 
-const directory=await mkdtemp(join(tmpdir(),'hornet-local-ui-'));
+const directory=await realpath(await mkdtemp(join(tmpdir(),'hornet-local-ui-')));
 await mkdir('test-results',{recursive:true});
 const env={...process.env,HORNET_USER_DATA:directory,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
 const executable=process.env.HORNET_PACKAGED_EXECUTABLE;
@@ -25,7 +25,8 @@ try{
  const terminal=page.locator('.terminal-cell.selected');await expect(terminal.locator('.xterm')).toBeVisible();
  const sidebar=page.locator('.terminal-files'),files=sidebar.locator('.local-file-browser:visible');
  await expect(sidebar).toBeVisible();await expect(files.getByRole('button',{name:'选择本地目录',exact:true})).toBeEnabled();
- expect(await files.locator('.filebar strong').getAttribute('title')).toBe(await app.evaluate(({app})=>app.getPath('home')));
+ await expect(files.locator('.filebar strong')).toHaveAttribute('title',await realpath(directory));
+ await sidebar.getByRole('checkbox',{name:'跟随终端',exact:true}).uncheck();
  await sidebar.locator('.terminal-files-heading').getByRole('button',{name:'隐藏文件栏',exact:true}).click();await expect(sidebar).toBeHidden();
  await terminal.getByRole('button',{name:'显示文件栏',exact:true}).click();await expect(files).toBeVisible();
  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},directory);await files.getByRole('button',{name:'选择本地目录',exact:true}).click();
@@ -36,11 +37,33 @@ try{
  const viewId=await page.locator('.tab.active[data-tab-view-id]').getAttribute('data-tab-view-id');
  await page.evaluate(viewId=>window.dispatchEvent(new CustomEvent('hornet:terminal-action',{detail:{viewId,kind:'execute',text:'echo HORNET_LOCAL_中文'}})),viewId);
  await expect(terminal.locator('.xterm-rows')).toContainText('HORNET_LOCAL_中文');
+ // Test every installed native shell in the same executable used for release.
+ // A directory outside the initial root proves following uses an authenticated
+ // terminal location rather than interpreting it as a relative browser path.
+ const destination=await realpath(await mkdtemp(join(tmpdir(),'hornet-follow-')));
+ try{
+  const nested=join(destination,'中文 空格');await mkdir(nested);await writeFile(join(nested,'follow-marker.txt'),'follow');
+  for(const shell of shells.filter(shell=>shell.id!=='wsl')){
+   await page.getByRole('navigation',{name:'应用菜单'}).getByRole('button',{name:'文件',exact:true}).click();await page.getByRole('menuitem',{name:'本地终端',exact:true}).click();
+   const open=page.getByRole('dialog',{name:'本地终端',exact:true});await open.getByLabel('本地 Shell',{exact:true}).selectOption(shell.id);await open.getByLabel('起始目录',{exact:true}).fill(directory);await open.getByRole('button',{name:'打开终端',exact:true}).click();await expect(open).toBeHidden();
+   const selected=page.locator('.terminal-cell.selected'),browser=sidebar.locator('.local-file-browser:visible'),toggle=sidebar.getByRole('checkbox',{name:'跟随终端',exact:true});
+   if(!await toggle.isChecked())await toggle.check();
+   await expect(browser.locator('.filebar strong')).toHaveAttribute('title',await realpath(directory));
+   const id=await page.locator('.tab.active[data-tab-view-id]').getAttribute('data-tab-view-id');
+   const execute=text=>page.evaluate(({id,text})=>window.dispatchEvent(new CustomEvent('hornet:terminal-action',{detail:{viewId:id,kind:'execute',text}})),{id,text});
+   const cd=path=>shell.id==='powershell'?"Set-Location -LiteralPath '"+path.replaceAll("'","''")+"'":shell.id==='cmd'?'cd /d "'+path+'"':"cd '"+path.replaceAll("'","'\\''")+"'";
+   await execute(cd(nested));await expect(browser.locator('.filebar strong')).toHaveAttribute('title',nested);await expect(browser.getByRole('row').filter({hasText:'follow-marker.txt'})).toBeVisible();
+   const terminalId=await selected.getAttribute('data-terminal-id');expect((await page.evaluate(id=>window.hornet.terminal.cwd(id),terminalId)).path).toBe(nested);
+   await toggle.uncheck();await execute(cd(directory));await execute('echo FOLLOW_OFF_READY');await expect(selected.locator('.xterm-rows')).toContainText('FOLLOW_OFF_READY');await expect.poll(async()=> (await page.evaluate(id=>window.hornet.terminal.cwd(id),terminalId)).path).toBe(await realpath(directory));await expect(browser.locator('.filebar strong')).toHaveAttribute('title',nested);
+   await toggle.check();await expect(browser.locator('.filebar strong')).toHaveAttribute('title',await realpath(directory));
+   console.log('Local directory following passed: '+shell.name);
+  }
+ }finally{await rm(destination,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
  await page.screenshot({path:'test-results/local-terminal-cross-platform.png'});
  await expect(page.getByRole('alert')).toHaveCount(0);
- console.log(`Local terminal UI passed on ${process.platform}: shell discovery, saved-choice fallback, directory validation, default file sidebar, hide/show, context actions, keyboard menu and real ${shells[0].name} PTY output.`);
+ console.log(`Local terminal UI passed on ${process.platform}: shell discovery, fallback, file sidebar, context actions and directory following in every installed native shell.`);
 }finally{
  if(app)await app.evaluate(({app})=>app.exit(0));
- if(!resolve(directory).startsWith(resolve(tmpdir())+sep))throw new Error('Unexpected test directory');
+ if(!resolve(directory).startsWith(resolve(await realpath(tmpdir()))+sep))throw new Error('Unexpected test directory');
  await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

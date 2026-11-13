@@ -22,7 +22,7 @@ export function TerminalWorkspace({splitActive,renderTabs}:{splitActive:boolean;
  useEffect(()=>{const search=()=>{const id=useStore.getState().active;setRequests(r=>({...r,[id]:(r[id]??0)+1}));};window.addEventListener('hornet:terminal-search',search);return()=>window.removeEventListener('hornet:terminal-search',search);},[]);
  const grid=useRef<HTMLDivElement>(null);
  useEffect(()=>{
-  if(!follow||!view||s.active!==view.id||!hasRemoteFiles(view))return;
+  if(!follow||!view||s.active!==view.id||(!hasRemoteFiles(view)&&view.source!=='local'))return;
   if(disconnected){setFollowStatus(tr('已断开'));setTarget(undefined);return;}
   let cancelled=false,timer:ReturnType<typeof setTimeout>;
   setFollowStatus(tr("正在获取目录…"));setTarget(undefined);
@@ -53,9 +53,9 @@ export function TerminalWorkspace({splitActive,renderTabs}:{splitActive:boolean;
   <aside className={hasFiles?'terminal-files':'terminal-task-sidebar'} aria-label={tr(remoteFiles?'终端远程文件':localFiles?'本地文件':'任务中心')} style={{width,display:(hasFiles?filesVisible:transferQueue)?'flex':'none'}}>
    {splitActive&&filesVisible&&renderTabs('')}
    <div className="terminal-file-content" style={{display:hasFiles?'flex':'none'}}>
-   <div className="terminal-files-heading"><strong>{tr(localFiles?"本地文件":"远程文件 · SFTP")}</strong>{remoteFiles&&<span className="follow-controls"><input type="checkbox" aria-label={tr("跟随终端")} checked={follow} onChange={e=>{setFollow(e.target.checked);if(!e.target.checked)setTarget(undefined);}}/><button aria-pressed={follow} title={tr("跟随当前选中的终端目录（Linux）")} onClick={()=>{setFollow(!follow);if(follow)setTarget(undefined);}}>{tr("跟随终端")}</button></span>}<button onClick={()=>setVisible(false)} aria-label={tr(localFiles?"隐藏文件栏":"隐藏远程文件")}>‹</button></div>
-   {remoteFiles&&follow&&<div className="follow-status" role="status">{followStatus}</div>}
-   <div className="workspace-file-views">{panes.filter(p=>hasRemoteFiles(p)||p.source==='local').map(p=><div key={p.id+":"+p.connectionId} className="terminal-file-view" style={{display:p.id===active?'flex':'none'}}>{p.source==='local'?<LocalFileBrowser view={p} compact/>:<FileView view={p} compact followTarget={follow&&p.id===active&&target?.terminalId===p.terminalId?target:undefined}/>}</div>)}</div>
+   <div className="terminal-files-heading"><strong>{tr(localFiles?"本地文件":"远程文件 · SFTP")}</strong>{hasFiles&&<span className="follow-controls"><input type="checkbox" aria-label={tr("跟随终端")} checked={follow} onChange={e=>{setFollow(e.target.checked);if(!e.target.checked)setTarget(undefined);}}/><button aria-pressed={follow} title={tr("跟随当前终端")} onClick={()=>{setFollow(!follow);if(follow)setTarget(undefined);}}>{tr("跟随终端")}</button></span>}<button onClick={()=>setVisible(false)} aria-label={tr(localFiles?"隐藏文件栏":"隐藏远程文件")}>‹</button></div>
+   {hasFiles&&follow&&<div className="follow-status" role="status">{followStatus}</div>}
+   <div className="workspace-file-views">{panes.filter(p=>hasRemoteFiles(p)||p.source==='local').map(p=><div key={p.id+":"+p.connectionId} className="terminal-file-view" style={{display:p.id===active?'flex':'none'}}>{p.source==='local'?<LocalFileBrowser view={p} compact followTarget={follow&&p.id===active&&target?.terminalId===p.terminalId?target:undefined}/>:<FileView view={p} compact followTarget={follow&&p.id===active&&target?.terminalId===p.terminalId?target:undefined}/>}</div>)}</div>
    </div><div className="task-dock-slot"/>
   </aside>
   {filesVisible&&<div className="file-splitter" role="separator" aria-label={tr("调整文件栏宽度")} aria-orientation="vertical" aria-valuemin={240} aria-valuemax={520} aria-valuenow={width} tabIndex={0}

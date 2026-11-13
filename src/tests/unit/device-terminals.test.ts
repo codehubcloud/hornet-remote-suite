@@ -3,6 +3,17 @@ import { DeviceTerminals,type DriverEvents,type TerminalDriver } from '../../ser
 import { localTerminalSchema,serialTerminalSchema } from '../../packages/contracts/device-terminal';
 import type { HornetEvent } from '../../packages/contracts';
 const info={name:'Test',address:'COM100',source:'serial' as const,key:'COM100'};
+it('only exposes a local directory for the owning local terminal session',async()=>{
+ const terminals=new DeviceTerminals(()=>{}),cwd=vi.fn(async()=>({path:'/owned/directory'}));
+ const driver:TerminalDriver={cwd,write(){},resize(){},pause(){},resume(){},async close(){}};
+ try{
+  const local=await terminals.open('a',{name:'Local',address:'localhost',source:'local'},async()=>driver);
+  const serial=await terminals.open('a',info,async()=>driver);
+  expect(await terminals.cwd('a',local.terminalId)).toEqual({path:'/owned/directory',local:true});
+  await expect(terminals.cwd('b',local.terminalId)).rejects.toThrow('无权');
+  expect(await terminals.cwd('a',serial.terminalId)).toMatchObject({path:null});expect(cwd).toHaveBeenCalledOnce();
+ }finally{await terminals.stop();}
+});
 function fixture(){let sink!:DriverEvents;const events:HornetEvent[]=[];const driver:TerminalDriver={write:vi.fn(),resize:vi.fn(),pause:vi.fn(),resume:vi.fn(),close:vi.fn(async()=>{})};const terminals=new DeviceTerminals((_owner,event)=>events.push(event));return {terminals,driver,events,async open(){return terminals.open('a',info,async events=>{sink=events;return driver;});},get sink(){return sink;}};}
 it('holds pre-attach data, bounds output with ACKs, and preserves tail before exit',async()=>{
  const f=fixture(),s=await f.open();
@@ -33,4 +44,12 @@ it('rejects arbitrary executables, file paths and incompatible serial settings',
  const config={path:'COM1',baudRate:115200,dataBits:8,stopBits:1,parity:'none',flowControl:'none',newline:'cr',localEcho:false,cols:80,rows:24};
  expect(serialTerminalSchema.parse({...config,path:'com4'}).path).toBe('COM4');
  for(const invalid of [{path:'C:\\file.txt'},{baudRate:0},{stopBits:1.5},{flowControl:'invalid'}])expect(serialTerminalSchema.safeParse({...config,...invalid}).success).toBe(false);
+});
+it('accepts only the owning terminal final ACKs during the bounded close grace period',async()=>{
+ const f=fixture(),s=await f.open();f.terminals.attach('a',s.terminalId);f.sink.data(Buffer.from('final output'));await f.terminals.close('a',s.terminalId);
+ expect(f.terminals.acknowledgeClosed('a',s.terminalId,1)).toBe(true);
+ expect(f.terminals.acknowledgeClosed('b',s.terminalId,1)).toBe(false);
+ expect(f.terminals.acknowledgeClosed('a',s.terminalId,2)).toBe(false);
+ vi.spyOn(Date,'now').mockReturnValue(Date.now()+60001);
+ try{expect(f.terminals.acknowledgeClosed('a',s.terminalId,1)).toBe(false);}finally{vi.restoreAllMocks();}
 });

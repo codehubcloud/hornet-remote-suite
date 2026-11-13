@@ -6,6 +6,7 @@ import type { DeviceTerminal } from '../../packages/contracts/device-terminal';
 import { AppError } from '../../packages/core/errors';
 
 export interface TerminalDriver {
+ cwd?():Promise<{path:string|null;reason?:string}>;
  encoding?(encoding?:TerminalEncoding):TerminalEncoding;write(data:string):void;resize(cols:number,rows:number):void;pause():void;resume():void;close():Promise<void>;
 }
 export interface DriverEvents {data(data:Buffer):void;end(error?:string):void}
@@ -18,8 +19,10 @@ interface Session {
 // Pause at 512KiB, with a hard 1MiB ceiling for a driver that ignores pause.
 export class DeviceTerminals {
  private sessions=new Map<string,Session>();private stopped=false;
+ private closedAcks=new Map<string,{owner:string;seq:number;at:number}>();
  constructor(private emit:(owner:string,event:HornetEvent)=>void){}
  has(id:string){return this.sessions.has(id);}
+ acknowledgeClosed(owner:string,id:string,seq:number){const s=this.closedAcks.get(id);return !!s&&s.owner===owner&&seq<=s.seq&&Date.now()-s.at<60000;}
  private get(owner:string,id:string){const s=this.sessions.get(id);if(!s||s.owner!==owner||s.closing)throw new AppError('IPC005','终端已关闭或无权访问。');return s;}
  inspect(owner:string,id:string){this.get(owner,id);return {generation:1};}
  encoding(owner:string,id:string,generation:number,encoding?:TerminalEncoding){const s=this.get(owner,id);if(generation!==1)throw new AppError('IPC005','终端版本已改变。');if(s.driver?.encoding)return s.driver.encoding(encoding);if(encoding&&encoding!=='utf8')throw new AppError('ENCODING_LOCAL','本地 ConPTY 终端使用 Unicode，不支持切换传输编码。');return 'utf8' as const;}
@@ -59,10 +62,14 @@ export class DeviceTerminals {
   s.driver.write(data);s.windowBytes+=bytes;s.input=seq;
  }
  resize(owner:string,id:string,generation:number,cols:number,rows:number){const s=this.get(owner,id);if(generation!==1)throw new AppError('IPC005','终端版本已改变。');if(!s.ended)s.driver?.resize(cols,rows);}
- cwd(owner:string,id:string){this.get(owner,id);return {path:null,reason:'本地和串口终端不提供远程 SFTP 目录跟随。'};}
+ async cwd(owner:string,id:string){const s=this.get(owner,id);if(s.descriptor.source==='local'&&s.driver?.cwd)return {...await s.driver.cwd(),local:true};return {path:null,reason:'此终端不支持文件目录跟随。'};}
  async close(owner:string,id:string){const s=this.sessions.get(id);if(!s)return;if(s.owner!==owner)throw new AppError('IPC005','无权关闭终端。');await this.finish(s,undefined,'user');}
  private finish(s:Session,error?:string,reason:'exit'|'user'='exit'):Promise<void>{
   if(s.closing)return s.closing;
+  // An ACK already in transit can arrive after the final output closes a PTY.
+  // Retain only bounded ownership/sequence metadata, never the driver or data.
+  this.closedAcks.set(s.descriptor.terminalId,{owner:s.owner,seq:s.seq,at:Date.now()});
+  for(const [id,entry] of this.closedAcks)if(this.closedAcks.size>256||Date.now()-entry.at>=60000)this.closedAcks.delete(id);
   // Defer cleanup so the promise is stored before synchronous driver callbacks.
   s.closing=Promise.resolve().then(async()=>{s.queue=[];s.queued=0;s.pending.clear();
    const disconnect:TerminalDisconnect={reason:error?'error':reason,at:Date.now(),error};

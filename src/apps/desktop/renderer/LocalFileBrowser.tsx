@@ -3,7 +3,7 @@ import { pasteToLocal } from './paste-files';
 import { useEffect,useRef,useState } from 'react';
 import { t as tr,formatDate } from './i18n';
 import type { LocalDirectory } from '../../../packages/contracts/local-files';
-import { useStore,type View } from './store';
+import { useStore,isTerminalClosed,type View } from './store';
 import { useWorkspaceCommands } from './workspace-commands';
 import { useFileClipboard } from './file-clipboard';
 import { useWorkspacePreferences } from './workspace-preferences';
@@ -12,13 +12,14 @@ import { formatBytes } from './FileView';
 import { useLocalFileMenu } from './LocalFileMenu';
 type Entry=LocalDirectory['entries'][number];
 export function newLocalFileTab(){const id=crypto.randomUUID();useStore.getState().addView({id,kind:'localFiles',source:'local',profile:{profileId:crypto.randomUUID(),protocol:'local',name:tr('本地文件'),host:'localhost',port:1,username:'',authType:'password',group:'',revision:0},connectionId:'',generation:1});}
-export function LocalFileBrowser({view,compact=false}:{view:View;compact?:boolean}){
+export function LocalFileBrowser({view,compact=false,followTarget}:{view:View;compact?:boolean;followTarget?:{terminalId:string;path:string}}){
  const [directory,setDirectory]=useState<LocalDirectory|null>(null),[path,setPath]=useState(''),[filter,setFilter]=useState(''),[selected,setSelected]=useState<string[]>([]),[busy,setBusy]=useState(false);
  const [operation,setOperation]=useState<{kind:'mkdir'|'rename';file?:Entry}|null>(null),[name,setName]=useState('');
  const prefs=useWorkspacePreferences(s=>s.value),clipboard=useFileClipboard(s=>s.value),input=useRef<HTMLInputElement>(null),current=useRef(directory);current.current=directory;
  const request=useRef(0),alive=useRef(true),working=useRef(false);
+ const followed=useRef<typeof followTarget>(undefined);
  const drop=useFileDrop(!!directory&&!busy,()=>true,async value=>{const destination=current.current;if(destination)await run(async()=>{await pasteToLocal(value,destination);await load(destination.path);});},undefined,useStore.getState().fail);
- async function run(fn:()=>Promise<unknown>){if(working.current)return;working.current=true;setBusy(true);try{await fn();}catch(error){useStore.getState().fail(error);}finally{working.current=false;if(alive.current)setBusy(false);}}
+ async function run(fn:()=>Promise<unknown>){if(working.current)return;request.current++;working.current=true;setBusy(true);try{await fn();}catch(error){useStore.getState().fail(error);}finally{working.current=false;if(alive.current)setBusy(false);}}
  async function load(value:string){const directory=current.current;if(!directory)return;const serial=++request.current;const next=await window.hornet.localFiles.list(directory.rootId,value);if(alive.current&&serial===request.current){current.current=next;setDirectory(next);setPath(next.path);setSelected([]);}}
  async function choose(){await run(async()=>{const next=await window.hornet.localFiles.choose();if(!next)return;if(!alive.current){await window.hornet.localFiles.release(next.rootId);return;}request.current++;const previous=current.current;current.current=next;setDirectory(next);setPath(next.path);setSelected([]);if(previous)await window.hornet.localFiles.release(previous.rootId);});}
  async function paste(){const directory=current.current;if(!directory||!clipboard)return;await pasteToLocal(clipboard,directory);await load(directory.path);}
@@ -34,12 +35,25 @@ export function LocalFileBrowser({view,compact=false}:{view:View;compact?:boolea
  useEffect(()=>{
   if(!compact)return;
   let cancelled=false;setBusy(true);
-  void window.hornet.localFiles.home().then(async next=>{
+  const initial=view.terminalId?window.hornet.localFiles.follow(view.terminalId).catch(()=>window.hornet.localFiles.home()):window.hornet.localFiles.home();
+  void initial.then(async next=>{
    if(cancelled){await window.hornet.localFiles.release(next.rootId);return;}
    current.current=next;setDirectory(next);setPath(next.path);
   }).catch(error=>{if(!cancelled)useStore.getState().fail(error);}).finally(()=>{if(!cancelled)setBusy(false);});
   return()=>{cancelled=true;};
  },[view.id,compact]);
+ useEffect(()=>{
+  if(!followTarget){followed.current=undefined;return;}
+  if(followed.current===followTarget||!directory||busy||operation)return;
+  let cancelled=false;const serial=++request.current;
+  void window.hornet.localFiles.follow(followTarget.terminalId).then(async next=>{
+   if(cancelled||!alive.current||serial!==request.current){await window.hornet.localFiles.release(next.rootId);return;}
+   followed.current=followTarget;
+   const previous=current.current;current.current=next;setDirectory(next);setPath(next.path);setSelected([]);
+   if(previous)await window.hornet.localFiles.release(previous.rootId);
+  }).catch(error=>{const state=useStore.getState();if(!cancelled&&serial===request.current&&state.views.some(v=>v.id===view.id&&!isTerminalClosed(v,state)))state.fail(error);});
+  return()=>{cancelled=true;};
+ },[followTarget,!!directory,busy,operation]);
  useEffect(()=>{
   if(compact)return;
   const one=selected.length===1?directory?.entries.find(entry=>entry.path===selected[0]):undefined;

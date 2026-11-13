@@ -1,6 +1,6 @@
 import { dismissStartupSessions } from './session-dialog-helper.mjs';
 import { _electron as electron,expect } from '@playwright/test';
-import { mkdtemp,mkdir,readFile,rm } from 'node:fs/promises';
+import { mkdtemp,mkdir,readFile,rm,realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 await mkdir('test-results',{recursive:true});
@@ -20,7 +20,8 @@ try{
  await expect(page.locator('.terminal-host')).toBeVisible();await expect(page.locator('.terminal-files')).toBeVisible();await expect(page.getByRole('button',{name:'打开文件',exact:true})).toBeDisabled();
  const localFiles=page.locator('.terminal-files .local-file-browser:visible');
  await expect(localFiles.getByRole('button',{name:'选择本地目录',exact:true})).toBeEnabled();
- expect(await localFiles.locator('.filebar strong').getAttribute('title')).toBe(await app.evaluate(({app})=>app.getPath('home')));
+ await expect(localFiles.locator('.filebar strong')).toHaveAttribute('title',await realpath(data),{timeout:30000});
+ await page.locator('.terminal-files').getByRole('checkbox',{name:'跟随终端',exact:true}).uncheck();
  await expect(localFiles.getByLabel('本地相对路径',{exact:true})).toBeVisible();
  await page.locator('.terminal-files-heading').getByRole('button',{name:'隐藏文件栏',exact:true}).click();await expect(page.locator('.terminal-files')).toBeHidden();
  await page.locator('.terminal-cell.selected').getByRole('button',{name:'显示文件栏',exact:true}).click();await expect(localFiles).toBeVisible();

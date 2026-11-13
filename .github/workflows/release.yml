@@ -8,7 +8,7 @@ on:
       version:
         description: 'Version matching src/package.json, without v'
         required: true
-        default: '0.0.40'
+        default: '0.0.41'
       allow_public_source_release:
         description: 'Explicitly authorize publishing from this public source repository for this run'
         type: boolean
@@ -108,7 +108,7 @@ jobs:
       - run: npm run prepare:runtime
       - name: Test Unix local shell drivers
         if: runner.os != 'Windows'
-        run: npx --no-install vitest run tests/unit/credential-encryption.test.ts tests/unit/profile-credentials.test.ts tests/unit/identity-store.test.ts tests/unit/connection-attempt.test.ts tests/unit/local-terminal.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
+        run: npx --no-install vitest run tests/unit/credential-encryption.test.ts tests/unit/profile-credentials.test.ts tests/unit/identity-store.test.ts tests/unit/connection-attempt.test.ts tests/unit/local-terminal.test.ts tests/unit/local-directory.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
       - name: Check Linux underscore pixels at multiple display scales
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:terminal-rendering

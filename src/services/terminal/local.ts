@@ -6,6 +6,7 @@ import type { LocalShell,LocalTerminalConfig } from '../../packages/contracts/de
 import { localTerminalSchema } from '../../packages/contracts/device-terminal';
 import type { DeviceTerminals,DriverEvents,TerminalDriver } from './devices';
 import { AppError } from '../../packages/core/errors';
+import { localDirectory } from './local-directory';
 
 export function localShells():LocalShell[]{
  if(process.platform==='linux'||process.platform==='darwin'){
@@ -31,19 +32,19 @@ export async function openLocal(terminals:DeviceTerminals,owner:string,input:Loc
   const {spawn}=await import('node-pty');
   const env={...process.env,TERM:'xterm-256color',COLORTERM:'truecolor'};
   for(const key of Object.keys(env))if(/^(ELECTRON_|NODE_OPTIONS$|NODE_INSPECT_RESUME_ON_START$|HORNET_)/i.test(key))delete env[key as keyof typeof env];
-  const args=config.shell==='cmd'?['/d','/k','chcp 65001>nul']:config.shell==='powershell'?['-NoLogo','-NoProfile']:isWsl?[...(config.distribution?['--distribution',config.distribution]:[]),'--cd',cwd]:['-i'];
-  const child=spawn(shell.path,args,{name:'xterm-256color',cols:config.cols,rows:config.rows,cwd:isWsl?homedir():cwd,env,...(process.platform==='win32'?{useConpty:true,useConptyDll:true,conptyInheritCursor:false}:{})});
-  return ptyDriver(child,events);
+  const directory=localDirectory(config,cwd,env,shell.path);
+  const child=spawn(shell.path,directory.args,{name:'xterm-256color',cols:config.cols,rows:config.rows,cwd:isWsl?homedir():cwd,env,...(process.platform==='win32'?{useConpty:true,useConptyDll:true,conptyInheritCursor:false}:{})});
+  return ptyDriver(child,events,directory);
  });
  return {...terminal,localConfig:{...config,cwd}};
 }
-function ptyDriver(child:import('node-pty').IPty,events:DriverEvents):TerminalDriver{
+function ptyDriver(child:import('node-pty').IPty,events:DriverEvents,directory:ReturnType<typeof localDirectory>):TerminalDriver{
  let exited=false,closed=false;let resolveExit!:()=>void;
  const exit=new Promise<void>(resolve=>{resolveExit=resolve;});
- const data=child.onData(value=>events.data(Buffer.from(value,'utf8')));
+ const data=child.onData(value=>{directory.observe(value);events.data(Buffer.from(value,'utf8'));});
  const end=child.onExit(({exitCode})=>{exited=true;resolveExit();events.end(exitCode?'本地 Shell 已退出，退出码 '+exitCode:undefined);});
  child.pause();
- return {write:value=>child.write(value),resize:(cols,rows)=>child.resize(cols,rows),pause:()=>{if(!exited)child.pause();},resume:()=>{if(!exited)child.resume();},async close(){
+ return {cwd:()=>directory.cwd(child.pid),write:value=>child.write(value),resize:(cols,rows)=>child.resize(cols,rows),pause:()=>{if(!exited)child.pause();},resume:()=>{if(!exited)child.resume();},async close(){
   if(closed)return;closed=true;
   try{child.resume();child.kill();if(!exited){let timer:ReturnType<typeof setTimeout>|undefined;try{await Promise.race([exit,new Promise<void>(resolve=>{timer=setTimeout(resolve,3000);})]);}finally{clearTimeout(timer);}}}finally{data.dispose();end.dispose();}
  }};

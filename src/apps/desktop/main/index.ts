@@ -11,7 +11,7 @@ import { configureFileDialogs } from './file-dialogs';
 import { plainRtf } from './rtf';
 import { join,basename,resolve,sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readFile,writeFile,stat } from 'node:fs/promises';
+import { readFile,writeFile,stat,realpath } from 'node:fs/promises';
 import { z } from 'zod';
 import { envelopeSchema,schemas,profileSchema,profileCredentialSchema,terminalAckSchema,terminalInputSchema,type HornetEvent,type Profile,type TaskSnapshot } from '../../../packages/contracts';
 import { AppError,safeError } from '../../../packages/core/errors';
@@ -187,6 +187,12 @@ async function setupIpc(){
         case 'treeTransfer.execute':data=await treeTransfers.execute('local-user',z.object({planId:z.string().uuid()}).strict().parse(m.payload).planId);break;
         case 'treeTransfer.discard':treeTransfers.discard('local-user',z.object({planId:z.string().uuid()}).strict().parse(m.payload).planId);data=null;break;
         case 'localFiles.home':data=await localFiles.choose('local-user',app.getPath('home'));break;
+        case 'localFiles.follow':{
+          const p=z.object({terminalId:z.string().uuid()}).strict().parse(m.payload);
+          const cwd=await backend.call('terminal.cwd',p) as {path:string|null;local?:boolean};
+          if(!cwd.local||!cwd.path)throw new AppError('LOCAL_DIRECTORY','无法读取本地终端当前目录。');
+          data=await localFiles.choose('local-user',await realpath(cwd.path));break;
+        }
         case 'localFiles.choose':{
           const selected=await dialog.showOpenDialog(window!,{title:'选择本地文件工作目录',properties:['openDirectory']});
           data=selected.canceled||!selected.filePaths[0]?null:await localFiles.choose('local-user',selected.filePaths[0]);break;
