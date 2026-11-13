@@ -1,5 +1,5 @@
 import { _electron as electron,expect as baseExpect } from '@playwright/test';
-import { mkdtemp,mkdir,rm,realpath,writeFile } from 'node:fs/promises';
+import { mkdtemp,mkdir,rm,realpath,writeFile,readFile } from 'node:fs/promises';
 import { join,resolve,sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { dismissStartupSessions } from './session-dialog-helper.mjs';
@@ -56,8 +56,10 @@ try{
    const cd=path=>shell.id==='powershell'?"[Console]::OutputEncoding=[Text.Encoding]::ASCII; Set-Location -LiteralPath '"+path.replaceAll("'","''")+"'":shell.id==='cmd'?'cd /d "'+path+'"':"cd '"+path.replaceAll("'","'\\''")+"'";
    await execute(cd(nested));await expect(browser.locator('.filebar strong')).toHaveAttribute('title',nested);await expect(browser.getByRole('row').filter({hasText:'follow-marker.txt'})).toBeVisible();
    const terminalId=await selected.getAttribute('data-terminal-id');expect((await page.evaluate(id=>window.hornet.terminal.cwd(id),terminalId)).path).toBe(nested);
+   await browser.getByRole('row').filter({hasText:'follow-marker.txt'}).click({button:'right'});await page.getByRole('menuitem',{name:'复制',exact:true}).click();
    await toggle.uncheck();await execute(cd(directory));await execute('echo FOLLOW_OFF_READY');await expect(selected.locator('.xterm-rows')).toContainText('FOLLOW_OFF_READY');await expect.poll(async()=> (await page.evaluate(id=>window.hornet.terminal.cwd(id),terminalId)).path).toBe(await realpath(directory));await expect(browser.locator('.filebar strong')).toHaveAttribute('title',nested);
    await toggle.check();await expect(browser.locator('.filebar strong')).toHaveAttribute('title',await realpath(directory));
+   await browser.locator('.table-scroll').click({button:'right'});await page.getByRole('menuitem',{name:'粘贴',exact:true}).click();await expect(browser.getByRole('row').filter({hasText:'follow-marker.txt'})).toBeVisible();expect(await readFile(join(directory,'follow-marker.txt'),'utf8')).toBe('follow');await rm(join(directory,'follow-marker.txt'));
    console.log('Local directory following passed: '+shell.name);
   }
  }finally{await rm(destination,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
