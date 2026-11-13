@@ -10,6 +10,8 @@ Windows PowerShell、CMD 通过提示符报告真实 Shell 位置，Linux 读取
 
 WSL 在本机未安装，使用单元测试验证 PID 标记解析、命令参数及 UNC 映射；不将其记录为真实 WSL 验收。发布工作流增加目录检测测试，并要求五个原生目标的实际包执行所有已安装本地 Shell 的相同目录跟随回归。最终发布结果待补充。
 
+首轮 [43445627428](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43445627428) 的 verify 与 macOS x64/ARM64、Linux x64/ARM64 全部通过。Windows 已通过通用包、双侧传输、安装器启动、旧数据库升级及标签等检查，在新增本地 Shell 循环用例中因 getByLabel 严格文本匹配失败。通过本机诊断确认对话框、选项及后端均正常；隐式 label 的 textContent 包含异步加载的 option 文字，而选择框的可访问名称保持“本地 Shell”。测试改为等待打开按钮启用并使用 getByRole('combobox')，与首个启动对话框一致，保留所有真实目录切换和跟随断言，并增加失败时的对话框、告警及截图诊断。应用代码不变；后续从新测试提交重新执行完整五目标流程。
+
 ### 2026-11-12：0.0.40 已正式发布并核对公开附件
 
 源码仓库 codehubcloud/hornet-remote-suite，分支 release/0.0.40。应用基线提交为 8676c4127e0d9e7036c209da46eeb6f15516da0e，[原任务](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43259938067) 的 verify 与 macOS x64/ARM64、Linux x64/ARM64 完整构建和实际包验收通过。Windows 测试补全提交为 a66a8fb1cc12713ebfee400a7d0a824e7e5d4b57，[补全任务](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43269800194) 在 attempt 2 成功：构建输入核对、完整 Windows 构建验收及 publish 全部通过。补全任务严格限制与应用基线的差异只涉及两份测试脚本、补全工作流和本验证记录，应用源码、依赖、版本、运行时及打包输入保持一致。

@@ -45,7 +45,7 @@ try{
   const nested=join(destination,'中文 空格');await mkdir(nested);await writeFile(join(nested,'follow-marker.txt'),'follow');
   for(const shell of shells.filter(shell=>shell.id!=='wsl')){
    await page.getByRole('navigation',{name:'应用菜单'}).getByRole('button',{name:'文件',exact:true}).click();await page.getByRole('menuitem',{name:'本地终端',exact:true}).click();
-   const open=page.getByRole('dialog',{name:'本地终端',exact:true});await open.getByLabel('本地 Shell',{exact:true}).selectOption(shell.id);await open.getByLabel('起始目录',{exact:true}).fill(directory);await open.getByRole('button',{name:'打开终端',exact:true}).click();await expect(open).toBeHidden();
+   const open=page.getByRole('dialog',{name:'本地终端',exact:true});await expect(open.getByRole('button',{name:'打开终端',exact:true})).toBeEnabled();await open.getByRole('combobox',{name:'本地 Shell',exact:true}).selectOption(shell.id);await open.getByLabel('起始目录',{exact:true}).fill(directory);await open.getByRole('button',{name:'打开终端',exact:true}).click();await expect(open).toBeHidden();
    const selected=page.locator('.terminal-cell.selected'),browser=sidebar.locator('.local-file-browser:visible'),toggle=sidebar.getByRole('checkbox',{name:'跟随终端',exact:true});
    if(!await toggle.isChecked())await toggle.check();
    await expect(browser.locator('.filebar strong')).toHaveAttribute('title',await realpath(directory));
@@ -62,6 +62,9 @@ try{
  await page.screenshot({path:'test-results/local-terminal-cross-platform.png'});
  await expect(page.getByRole('alert')).toHaveCount(0);
  console.log(`Local terminal UI passed on ${process.platform}: shell discovery, fallback, file sidebar, context actions and directory following in every installed native shell.`);
+}catch(error){
+ if(app){const page=await app.firstWindow();console.error('Local terminal dialogs:',await page.getByRole('dialog').allTextContents());console.error('Local terminal alerts:',await page.getByRole('alert').allTextContents());await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.show();window.focus();}});await page.screenshot({path:'test-results/local-terminal-failure.png'}).catch(()=>{});}
+ throw error;
 }finally{
  if(app)await app.evaluate(({app})=>app.exit(0));
  if(!resolve(directory).startsWith(resolve(await realpath(tmpdir()))+sep))throw new Error('Unexpected test directory');
