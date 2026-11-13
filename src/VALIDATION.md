@@ -1,6 +1,30 @@
 # 核心版本验证记录
 
-### 2026-11-13：0.0.41 本地终端文件跟随，准备全平台发布
+### 2026-11-13：0.0.41 已完成全平台发布与公开附件核对
+
+源码分支 release/0.0.41，应用及测试提交 d77bd986e89fcca770fb349cdd795d5db32374f8。[发布任务 43456469432](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43456469432) 在 attempt 2 全部成功：verify、Windows x64、macOS x64/ARM64、Linux x64/ARM64 及 publish。所有安装包来自该提交的原生构建，未复用此前候选的应用载荷。
+
+Windows 完整 check 通过 64 个测试文件，296 个通过、2 个按平台跳过；四个 Unix 目标各通过 9 个驱动/凭据测试文件，51 个通过、1 个按平台跳过。五个目标的实际打包程序均通过起始目录、中文空格路径、初始目录之外的位置、关闭/恢复跟随，以及复制后切换目录再粘贴并核对实际文件内容。Windows 覆盖真实 PowerShell 和 CMD，PowerShell 主动使用 ASCII 输出编码；macOS 两种架构覆盖 Bash、Zsh、sh，Linux 两种架构覆盖 Bash、sh。WSL 仅记录单元测试覆盖，本机及云端未进行真实发行版验收。
+
+保留并通过原有打包、旧数据库升级、双侧文件菜单和传输、终端标签、断线、保存凭据、帮助、退出和高级菜单检查，以及 Windows 真实安装器启动取消流程。首次 attempt 的 Linux x64 在既有传输测试中，上传尚未进入 SHA-256 阶段便达到默认 5 秒断言等待上限；保留日志后对同一提交完整重跑失败目标，全部通过，断言及应用代码均未改变。其余四目标的同提交成功结果由 GitHub 重跑机制保留。第三份候选 43454680602 曾因补充剪贴板来源授权保留而主动取消，未发布。
+
+[公开 v0.0.41](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.41) 已确认是 stable / latest，共九个非空附件，包括七个安装包、SHA256SUMS 和八语 release-notes.json：
+
+| 安装包 | 大小（字节） |
+| --- | ---: |
+| Hornet-Remote-Suite-0.0.41-windows-x64.exe | 105589704 |
+| Hornet-Remote-Suite-0.0.41-macos-x64.dmg | 141106321 |
+| Hornet-Remote-Suite-0.0.41-macos-arm64.dmg | 137231553 |
+| Hornet-Remote-Suite-0.0.41-linux-x86_64.AppImage | 132876519 |
+| Hornet-Remote-Suite-0.0.41-linux-arm64.AppImage | 134174920 |
+| Hornet-Remote-Suite-0.0.41-linux-amd64.deb | 103389876 |
+| Hornet-Remote-Suite-0.0.41-linux-arm64.deb | 98914808 |
+
+已下载并核对校验清单及说明元数据自身的 SHA-256，清单中的七个安装包摘要与 GitHub 附件摘要全部一致，八语说明与源码字节一致。v0.0.40 的九个附件名称、大小和摘要保持不变。公开下载 README 以 017b9efebf761a3cd2fbc8f26941df4e6a179b13 更新至 0.0.41。
+
+本机同提交生成的 Windows 包通过四项主要实际包回归及真实安装器启动取消检查，另通过传输 SHA-256/后台响应检查；本机安装包 SHA-256 为 18d555c645568ccc6870fcabfab411d8072281d38f6c0245f647e787d713cdf2，公开安装包由云端独立构建。最终任务元数据、日志、公开附件核对和校验文件保存在 src/.cache/release-0041/，本机包检查结果保存在 src/.cache/release-0041-validated-windows/。
+
+### 2026-11-13：0.0.41 本地终端文件跟随实现与候选验收
 
 Windows PowerShell、CMD 通过提示符报告真实 Shell 位置，Linux 读取 /proc/<pid>/cwd，macOS 使用系统 lsof 读取 Shell 进程工作目录。WSL 启动时记录被 exec 保留的 Linux PID 和发行版，通过独立进程读取工作目录并映射为该发行版的 UNC 路径。目录探测不向终端输入流写入命令，不干扰编辑器或密码输入。目录授权只接受后端确认属于当前用户本地终端的目录，渲染层不能提供任意绝对路径。
 
@@ -8,7 +32,7 @@ Windows PowerShell、CMD 通过提示符报告真实 Shell 位置，Linux 读取
 
 本机完整 check 通过：64 个测试文件，296 个通过、2 个按平台跳过；类型、八语目录检查和构建通过。真实 PowerShell 与 CMD UI 通过，覆盖起始目录、移到初始授权之外的中文空格目录、关闭跟随后切换目录、重新开启跟随恢复当前目录，以及原有侧栏菜单操作。额外覆盖 macOS lsof 在 C locale 下转义 UTF-8 字节和反斜杠的解析。设备终端保留最多 256 条、60 秒内的拥有者及最终输出序号，允许退出时已在途的合法 ACK，避免终端关闭后的误报；不会保留设备或输出数据，也不会接受其他用户或超出最终序号的确认。
 
-WSL 在本机未安装，使用单元测试验证 PID 标记解析、命令参数及 UNC 映射；不将其记录为真实 WSL 验收。发布工作流增加目录检测测试，并要求五个原生目标的实际包执行所有已安装本地 Shell 的相同目录跟随回归。最终发布结果待补充。
+WSL 在本机未安装，使用单元测试验证 PID 标记解析、命令参数及 UNC 映射；不将其记录为真实 WSL 验收。发布工作流增加目录检测测试，并要求五个原生目标的实际包执行所有已安装本地 Shell 的相同目录跟随回归。最终发布结果见上节。
 
 首轮 [43445627428](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43445627428) 的 verify 与 macOS x64/ARM64、Linux x64/ARM64 全部通过。Windows 已通过通用包、双侧传输、安装器启动、旧数据库升级及标签等检查，在新增本地 Shell 循环用例中因 getByLabel 严格文本匹配失败。通过本机诊断确认对话框、选项及后端均正常；隐式 label 的 textContent 包含异步加载的 option 文字，而选择框的可访问名称保持“本地 Shell”。测试改为等待打开按钮启用并使用 getByRole('combobox')，与首个启动对话框一致，保留所有真实目录切换和跟随断言，并增加失败时的对话框、告警及截图诊断。应用代码不变；后续从新测试提交重新执行完整五目标流程。
 
