@@ -29,6 +29,8 @@
 
 标准发布要求五个目标构建全部通过、七个安装包齐全。仅完成本地 Windows 打包属于本地交付，不等于完成全平台发布；不要把一个 EXE 直接作为该版本的完整公开发布。
 
+Linux 构建机预装 FUSE 2 兼容库，现有实际程序回归主要启动解包后的可执行文件，不能据此宣称 AppImage 在缺少 FUSE 的 Ubuntu 上直接运行通过。公开下载说明必须包含 [Ubuntu 安装及免 FUSE 解包运行方式](Ubuntu_Installation.md)：Ubuntu 24.04 及以上安装 `libfuse2t64`，22.04 安装 `libfuse2`，或选择不依赖 AppImage 挂载的 DEB。
+
 安装包包含编译后的 JavaScript 和必要依赖，排除项目 TS/TSX、source map、设计文档和测试。ASAR 是打包格式，编译后的 JavaScript 仍可被提取，不应把它作为源码加密。
 
 ## 2. 入口文件

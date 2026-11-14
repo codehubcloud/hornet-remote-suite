@@ -1,5 +1,11 @@
 # 核心版本验证记录
 
+### 2026-11-14：补充 Ubuntu AppImage FUSE 依赖与启动指引
+
+用户反馈公开 0.0.41 x86_64 AppImage 在 Ubuntu 启动时报 `dlopen(): error loading libfuse.so.2`。这是 AppImage 运行时在应用启动之前加载系统 FUSE 2 兼容库失败。现有 Linux 构建机安装了 libfuse2，实际程序回归主要使用解包后的可执行文件；此前五目标通过并不涵盖缺少 FUSE 的 Ubuntu 直接启动场景。
+
+根据 AppImage 官方 FUSE 与解包运行指引，公开下载 README 和源码文档补充 Ubuntu 24.04 及以上的 libfuse2t64、22.04 的 libfuse2、universe 软件源、保留 fuse3 的要求，以及 DEB 和 --appimage-extract / AppRun 两种绕过 FUSE 挂载的方式。文档检查及公开 README 回读核对通过。本次只改安装说明，不递增版本、不更换已发布安装包；本机为 Windows，未宣称已在用户 Ubuntu 上实测。尝试获取公开 AppImage 运行时以核对 --appimage-extract-and-run 支持时网络超时，因此正式文档采用报错中已明确支持的 --appimage-extract，并运行完整解包目录中的 AppRun。
+
 ### 2026-11-13：0.0.41 已完成全平台发布与公开附件核对
 
 源码分支 release/0.0.41，应用及测试提交 d77bd986e89fcca770fb349cdd795d5db32374f8。[发布任务 43456469432](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43456469432) 在 attempt 2 全部成功：verify、Windows x64、macOS x64/ARM64、Linux x64/ARM64 及 publish。所有安装包来自该提交的原生构建，未复用此前候选的应用载荷。

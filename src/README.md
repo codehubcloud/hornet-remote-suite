@@ -4,6 +4,8 @@
 
 ## 启动
 
+Ubuntu 安装发行版及处理 AppImage 的 `libfuse.so.2` 错误，见 [Ubuntu 安装说明](../docs/Ubuntu_Installation.md)。Ubuntu 24.04 及以上使用 `libfuse2t64`，22.04 使用 `libfuse2`；也可安装 DEB 或解包运行，绕过 AppImage 的 FUSE 挂载。
+
 当前工作区已准备项目内 Node.js 工具链，直接双击项目根目录的 `start.cmd` 即可构建并启动应用。启动失败时窗口会保留错误信息。
 
 不要双击 `run.ps1`：Windows 可能弹出“选择一个应用以打开此 .ps1 文件”。`start.cmd` 会显式调用 PowerShell，不依赖文件关联，也不会修改系统执行策略。
