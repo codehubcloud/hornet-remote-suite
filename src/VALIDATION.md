@@ -1,5 +1,27 @@
 # 核心版本验证记录
 
+### 2026-11-16：0.0.42 已正式发布并核对公开附件
+
+源码仓库 codehubcloud/hornet-remote-suite，分支 release/0.0.42，构建提交 f29cd4e20422d55de9d4b7b265a19687000835c8。通过 workflow_dispatch 请求 0.0.42，按用户发布授权设置 allow_public_source_release=true。[成功任务](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43843436098) attempt 1 的 verify、Windows x64、macOS x64/ARM64、Linux x64/ARM64、publish 全部成功。完整检查为 65 个测试文件、301 项通过、2 项按平台跳过；4 项发布脚本检查通过。五个实际打包程序的新增侧栏与混合网格验收日志均逐项核对成功（各 5 次），包括文件窗格位于视口内、5 至 9 个混合窗口、空格移动、位置交换、行列鼠标调整、关闭后自动适配、原页面与终端实例保留。原有全部打包回归保留并通过。
+
+首轮 [43840788101](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/43840788101) 的 macOS ARM64 全部功能检查通过，但上传报 Artifact storage quota。用户调整源码仓库属性并要求重启流程；核对仓库为 public 后取消首轮，使用相同提交重新启动标准完整工作流。未提交的草稿暂存替代方案已撤回，未使用替代上传路径。新任务安装包上传和发布均成功；macOS ARM64 等待运行器后正常完成，没有跳过平台或验收。
+
+[公开 v0.0.42](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.42) 已确认 stable / latest，七个安装包及大小如下；另有 SHA256SUMS 和 release-notes.json，共九个非空附件。
+
+| 安装包 | 大小（字节） |
+| --- | ---: |
+| Hornet-Remote-Suite-0.0.42-windows-x64.exe | 105590613 |
+| Hornet-Remote-Suite-0.0.42-macos-x64.dmg | 141126278 |
+| Hornet-Remote-Suite-0.0.42-macos-arm64.dmg | 137231340 |
+| Hornet-Remote-Suite-0.0.42-linux-x86_64.AppImage | 132876601 |
+| Hornet-Remote-Suite-0.0.42-linux-arm64.AppImage | 134179177 |
+| Hornet-Remote-Suite-0.0.42-linux-amd64.deb | 103391880 |
+| Hornet-Remote-Suite-0.0.42-linux-arm64.deb | 98917556 |
+
+下载公开 SHA256SUMS 与 release-notes.json，七个安装包清单摘要均与 GitHub 附件 digest 一致，两个元数据附件自身摘要也一致。八语说明逐项匹配构建源码，无编码损坏，公开正文仅英文。Linux x86_64 AppImage 的公开 SHA-256 为 41216a6545ca624597e5a4c785b09a4b501190436dd596d0a3f5576e98aa4448，公开下载地址响应 HTTP 200；本机大文件下载过慢，停止下载并移除不完整文件，未将本机二进制下载校验记录为通过。各目标运行验收使用云端真实打包程序。
+
+旧 v0.0.41 九个附件的名称、大小和摘要与发布前快照保持一致。下载仓 README 以 e948c43 更新至 0.0.42，已读取远端逐字核对。公开元数据、校验结果、首轮失败日志及成功任务日志保存在 src/.cache/release-0042/，公开校验清单与说明在 src/release/0.0.42/。本机未对用户真实安装进行覆盖升级；旧客户端更新、下载校验和安装恢复使用工作流隔离夹具验收。商业签名、Apple 公证和真实远端硬件不在本次验收范围。
+
 ### 2026-11-16：0.0.42 侧栏调整与混合网格发布准备
 
 基于远端 release/0.0.41 的 d3506d2 拉取最新代码，新增工作台连接管理栏拖动调整及宽度记忆、键盘调整与双击复位。按用户后续要求加入混合网格：远程/本地终端与文件页签共同计数，5、6 个为 2×3，7～9 个为 3×3，空格接收页签，已有格子交换位置，行列边界可拖动调整宽高。开关任意类型页签自动适配，同样行列数时保留调整的轨道尺寸；不移动 React 实例或重建终端连接。保留原水平/垂直分屏与取消分屏。
