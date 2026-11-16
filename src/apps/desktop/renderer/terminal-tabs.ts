@@ -14,6 +14,7 @@ export function selectTab(views:View[],tree:SplitTree|null,id:string):SplitTree|
 }
 export function removeTab(views:View[],tree:SplitTree|null,id:string){
  if(!tree)return tree;const view=views.find(v=>v.id===id),replacement=view&&views.find(v=>v.id!==id&&v.kind==='terminal'&&tabGroup(v)===tabGroup(view));
+ if(tree.kind==='grid')return removeLeaf(tree,id);
  return replacement?replaceLeaf(tree,id,replacement.id):removeLeaf(tree,id);
 }
 export function createTabGroup(views:View[],tree:SplitTree|null,id:string,axis:'horizontal'|'vertical'){

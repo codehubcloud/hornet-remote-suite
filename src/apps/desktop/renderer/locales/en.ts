@@ -1,5 +1,11 @@
 // Application copy only. Never translate user names, paths or terminal output.
 export const english:Record<string,string> = {
+  "拖动页签到此格子": "Drag a tab into this cell",
+  "调整网格列宽": "Resize grid column",
+  "调整网格行高": "Resize grid row",
+  "网格分割": "Grid split",
+  "拖动终端标签到此格子": "Drag a terminal tab into this cell",
+  "调整连接管理栏宽度": "Resize connection sidebar",
   "设置主密码": "Set a master password",
   "解锁凭据库": "Unlock credentials",
   "系统密钥环不可用，可用主密码加密保存凭据。每次启动后解锁一次即可。": "The system keyring is unavailable. Encrypt saved credentials with a master password and unlock them once after starting the app.",

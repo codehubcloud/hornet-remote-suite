@@ -1,6 +1,6 @@
 import type { TerminalDisconnect } from '../../../packages/contracts/terminal-disconnect';
 import { localTerminalSchema,serialTerminalSchema,type DeviceTerminal, type LocalTerminalConfig, type SerialTerminalConfig } from '../../../packages/contracts/device-terminal';
-import { tileTerminals,type SplitTree } from './terminal-layout';
+import { tileTerminals,gridTerminals,placeGridTerminal,type SplitTree } from './terminal-layout';
 import { tabGroup,selectTab,removeTab,createTabGroup,moveTab,reorderTabs } from './terminal-tabs';
 import type { TerminalLog } from '../../../packages/contracts/terminal-log';
 import { create } from 'zustand';
@@ -31,7 +31,7 @@ interface State {
  replaceView(id:string,view:View):void;setReconnecting(id:string,value:boolean):void;
  logs:TerminalLog[];setLogs(logs:TerminalLog[]):void;
  terminalLayout:SplitTree|null;terminalMenu:{viewId:string;x:number;y:number}|null;
- setTerminalLayout(layout:SplitTree|null):void;tileTerminals(axis:'horizontal'|'vertical'):void;renameTerminal(id:string,title:string):void;setTerminalMenu(menu:{viewId:string;x:number;y:number}|null):void;
+ setTerminalLayout(layout:SplitTree|null):void;tileTerminals(axis:'horizontal'|'vertical'|'grid'):void;placeGridTerminal(id:string,index:number):void;renameTerminal(id:string,title:string):void;setTerminalMenu(menu:{viewId:string;x:number;y:number}|null):void;
  profiles:Profile[];tasks:TaskSnapshot[];capabilities:Capability[];views:View[];active:string;
  error:string;challenges:Extract<HornetEvent,{type:'challenge'}>[];connectionStates:Record<string,string>;
  setProfiles(profiles:Profile[]):void;setTasks(tasks:TaskSnapshot[]):void;setCapabilities(capabilities:Capability[]):void;
@@ -50,14 +50,15 @@ export const useStore=create<State>((set)=>({
  setReconnecting:(id,value)=>set(s=>({reconnecting:{...s.reconnecting,[id]:value}})),
  logs:[],setLogs:logs=>set({logs}),terminalLayout:null,terminalMenu:null,
  setTerminalLayout:terminalLayout=>set(s=>({terminalLayout,...(!terminalLayout?{views:s.views.map(v=>({...v,tabGroupId:undefined}))}:{})})),
- tileTerminals:axis=>set(s=>({views:s.views.map(v=>v.kind==='terminal'?{...v,tabGroupId:v.id}:v),terminalLayout:tileTerminals(s.views.filter(v=>v.kind==='terminal').map(v=>v.id),axis)})),
+ tileTerminals:axis=>set(s=>{const ids=s.views.filter(v=>axis==='grid'||v.kind==='terminal').map(v=>v.id);return {views:s.views.map(v=>v.kind==='terminal'?{...v,tabGroupId:v.id}:v),terminalLayout:axis==='grid'?gridTerminals(ids):tileTerminals(ids,axis)};}),
+ placeGridTerminal:(id,index)=>set(s=>s.terminalLayout?.kind==='grid'&&s.terminalLayout.cells.includes(id)?{terminalLayout:placeGridTerminal(s.terminalLayout,id,index),active:id}:{}),
  renameTerminal:(id,title)=>set(s=>({views:s.views.map(v=>v.id===id&&v.kind==='terminal'?{...v,title}:v)})),
  setTerminalMenu:terminalMenu=>set({terminalMenu}),
  profiles:[],tasks:[],capabilities:[],views:[],active:'home',error:'',challenges:[],connectionStates:{},
  setProfiles:profiles=>set(s=>({profiles,views:s.views.map(v=>{const p=profiles.find(p=>p.profileId===v.profile.profileId);return p?{...v,profile:{...v.profile,name:p.name,description:p.description,session:p.session,revision:p.revision,remoteSystem:p.remoteSystem}}:v;})})),setTasks:tasks=>set({tasks}),setCapabilities:capabilities=>set({capabilities}),
  setTerminalIds:(id,ids)=>set(s=>({views:s.views.map(v=>v.id===id?{...v,terminalIds:ids}:v)})),
- addView:view=>set(s=>{const current=s.views.find(v=>v.id===s.active&&v.kind==='terminal'),next={...view,tabGroupId:view.tabGroupId??current?.tabGroupId??s.blankGroups[s.active]};const views=[...s.views,next],blankGroups={...s.blankGroups};delete blankGroups[s.active];return {views,blankGroups,blankTabs:s.blankTabs.filter(id=>id!==s.active),terminalLayout:selectTab(views,s.terminalLayout,next.id),active:view.id};}),
- removeView:id=>set(s=>{const view=s.views.find(v=>v.id===id),remaining=s.views.filter(v=>v.id!==id),next=view&&remaining.find(v=>v.kind==='terminal'&&tabGroup(v)===tabGroup(view));return {views:remaining,terminalLayout:removeTab(s.views,s.terminalLayout,id),active:s.active===id?(next?.id??remaining.find(v=>v.kind==='terminal')?.id??'home'):s.active};}),
+ addView:view=>set(s=>{const current=s.views.find(v=>v.id===s.active&&v.kind==='terminal'),grid=s.terminalLayout?.kind==='grid'?s.terminalLayout:null,next={...view,tabGroupId:grid&&view.kind==='terminal'?view.id:view.tabGroupId??current?.tabGroupId??s.blankGroups[s.active]};const views=[...s.views,next],blankGroups={...s.blankGroups};delete blankGroups[s.active];return {views,blankGroups,blankTabs:s.blankTabs.filter(id=>id!==s.active),terminalLayout:grid?gridTerminals([...grid.cells.filter((id):id is string=>id!==null),view.id],grid):selectTab(views,s.terminalLayout,next.id),active:view.id};}),
+ removeView:id=>set(s=>{const view=s.views.find(v=>v.id===id),remaining=s.views.filter(v=>v.id!==id),next=view&&remaining.find(v=>v.kind==='terminal'&&tabGroup(v)===tabGroup(view));return {views:remaining,terminalLayout:removeTab(s.views,s.terminalLayout,id),active:s.active===id?(next?.id??(s.terminalLayout?.kind==='grid'?remaining[0]?.id:remaining.find(v=>v.kind==='terminal')?.id)??'home'):s.active};}),
  setActive:active=>set(s=>({active,terminalLayout:selectTab(s.views,s.terminalLayout,active)})),fail:e=>set({error:e instanceof Error?e.message:String(e)}),clearError:()=>set({error:''}),
  event:event=>set(s=>{
   if(event.type==='profile.system')return {profiles:s.profiles.map(p=>p.profileId===event.profileId?{...p,remoteSystem:event.system}:p),views:s.views.map(v=>v.profile.profileId===event.profileId?{...v,profile:{...v.profile,remoteSystem:event.system}}:v)};
