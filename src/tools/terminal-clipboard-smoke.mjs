@@ -82,17 +82,32 @@ try{
  await expect.poll(()=>app.evaluate(()=>globalThis.__printMenuFixture?.options)).toMatchObject({silent:false,pageSize:'Letter',landscape:true});await expect.poll(()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().length)).toBe(1);await preview.getByRole('button',{name:'关闭',exact:true}).click();
  // Copy the complete buffer next; select-screen is limited to visible rows.
  await menu('编辑','全选');
+ await setClipboard('waiting for complete buffer copy');
  await openContext(second);await context.getByRole('menuitem',{name:'复制',exact:true}).click();await expect.poll(clipboard).toContain('fixture ready');
  const before=server.shellInputs.find(([pid])=>pid===1002)?.[1];await setClipboard('first_line\nsecond_line');
- page.once('dialog',dialog=>dialog.dismiss());await openContext(second);await context.getByRole('menuitem',{name:'粘贴',exact:true}).click();await page.waitForTimeout(150);expect(server.shellInputs.find(([pid])=>pid===1002)?.[1]).toBe(before);
+ const pasteDialog=page.getByRole('dialog',{name:'多行粘贴',exact:true}),pasteText=pasteDialog.getByRole('textbox',{name:'粘贴内容',exact:true});
+ await openContext(second);await context.getByRole('menuitem',{name:'粘贴',exact:true}).click();await expect(pasteText).toHaveValue('first_line\nsecond_line');expect(server.shellInputs.find(([pid])=>pid===1002)?.[1]).toBe(before);await pasteDialog.getByRole('button',{name:'取消',exact:true}).click();await expect(pasteDialog).toHaveCount(0);expect(server.shellInputs.find(([pid])=>pid===1002)?.[1]).toBe(before);await expect(second.locator('.xterm-helper-textarea')).toBeFocused();
  await setClipboard('shortcut_text');await second.locator('.xterm-helper-textarea').focus();await page.keyboard.press('Control+Shift+V');await expect.poll(()=>server.shellInputs.find(([pid])=>pid===1002)?.[1]).toBe(before+'shortcut_text');
+ const received=()=>server.shellInputs.find(([pid])=>pid===1002)?.[1]??'';
+ const originalFirst=server.shellInputs.find(([pid])=>pid===1001)?.[1];let sent=received();
+ await setClipboard('original\r\n\t中文\r\n');await page.keyboard.press('Control+Shift+V');await expect(pasteDialog).toContainText('Clipboard fixture');await expect(pasteText).toHaveValue('original\n\t中文\n');
+ await pasteText.fill('draft');await page.keyboard.press('Enter');expect(received()).toBe(sent);await expect(pasteDialog).toBeVisible();
+ const edited='edited_command\n\t中文 with spaces\n\n';await pasteText.fill(edited);await page.screenshot({path:'test-results/terminal-multiline-paste.png'});await page.keyboard.press('Control+Enter');sent+=edited.replace(/\n/g,'\r');await expect.poll(received).toBe(sent);await expect(pasteDialog).toHaveCount(0);expect(server.shellInputs.find(([pid])=>pid===1001)?.[1]).toBe(originalFirst);
+ await setClipboard('menu_line\nsecond_line');await menu('编辑','粘贴');await expect(pasteDialog).toBeVisible();await page.keyboard.press('Escape');await expect(pasteDialog).toHaveCount(0);expect(received()).toBe(sent);
+ const nativePaste=text=>second.locator('.xterm-helper-textarea').evaluate((node,text)=>{const data=new DataTransfer();data.setData('text/plain',text);return node.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));},text);
+ expect(await nativePaste('native_one\nnative_two')).toBe(false);await expect(pasteText).toHaveValue('native_one\nnative_two');expect(received()).toBe(sent);await pasteText.fill('native_edited\n');await pasteDialog.getByRole('button',{name:'粘贴',exact:true}).click();sent+='native_edited\r';await expect.poll(received).toBe(sent);
+ expect(await nativePaste('native_single')).toBe(false);sent+='native_single';await expect.poll(received).toBe(sent);await expect(pasteDialog).toHaveCount(0);
+ await menu('编辑','选择屏幕');await menu('编辑','粘贴选择内容');await expect(pasteText).toHaveValue(/[\r\n]/);await pasteText.fill('selection_edited');await pasteDialog.getByRole('button',{name:'粘贴',exact:true}).click();sent+='selection_edited';await expect.poll(received).toBe(sent);
+ server.writeShell(1002,'\x1b[?2004h\r\nPASTE_MODE_ON\r\n');await expect(second).toContainText('PASTE_MODE_ON');await setClipboard('bracket_one\nbracket_two');await second.locator('.xterm-helper-textarea').focus();await page.keyboard.press('Control+Shift+V');await expect(pasteDialog).toBeVisible();await pasteDialog.getByRole('button',{name:'粘贴',exact:true}).click();sent+='\x1b[200~bracket_one\rbracket_two\x1b[201~';await expect.poll(received).toBe(sent);
+ server.writeShell(1002,'\x1b[?2004l\r\nPASTE_MODE_OFF\r\n');await expect(second).toContainText('PASTE_MODE_OFF');
+ await setClipboard('stale_one\nstale_two');await second.locator('.xterm-helper-textarea').focus();await page.keyboard.press('Control+Shift+V');await expect(pasteDialog).toBeVisible();await tabs.first().evaluate(button=>button.click());await expect(pasteDialog).toHaveCount(0);expect(received()).toBe(sent);expect(server.shellInputs.find(([pid])=>pid===1001)?.[1]).toBe(originalFirst);
  await setClipboard('x'.repeat(131073));const limit=await page.evaluate(async()=>{try{await window.hornet.clipboard.read();return '';}catch(error){return error.message;}});expect(limit).toContain('FILE_LIMIT');expect(limit).not.toContain('could not be cloned');
  await app.evaluate(()=>{globalThis.__hornetClipboardFixture.failWrite=true;});const writeFailure=await page.evaluate(async()=>{try{await window.hornet.clipboard.write('blocked');return '';}catch(error){return error.message;}});expect(writeFailure).toContain('IPC004');
  await app.evaluate(()=>{globalThis.__hornetClipboardFixture.failWrite=false;});await setClipboard('recovered');expect(await page.evaluate(()=>window.hornet.clipboard.read())).toBe('recovered');
  await openContext(second);await context.getByRole('menuitem',{name:'重命名终端',exact:true}).click();
  await page.getByLabel('终端标题',{exact:true}).fill('Renamed pane');await page.getByRole('button',{name:'保存标题',exact:true}).click();
  await expect(second.locator('.tabs')).toContainText('Renamed pane');await expect(first.locator('.tabs')).toContainText('Clipboard fixture');expect(server.shellCount).toBe(2);
- const beforeSelectionPaste=server.shellInputs.find(([pid])=>pid===1002)?.[1];await selectFixture(second);await menu('编辑','粘贴选择内容');await expect.poll(()=>server.shellInputs.find(([pid])=>pid===1002)?.[1]).toBe(beforeSelectionPaste+'fixture');
+ const beforeSelectionPaste=server.shellInputs.find(([pid])=>pid===1002)?.[1];server.writeShell(1002,'\r\nfixture ready\r\n');await selectFixture(second);await menu('编辑','粘贴选择内容');await expect.poll(()=>server.shellInputs.find(([pid])=>pid===1002)?.[1]).toBe(beforeSelectionPaste+'fixture');
  const id=await second.getAttribute('data-terminal-id');await openContext(second);await context.getByRole('menuitem',{name:'断开',exact:true}).click();await expect.poll(()=>server.shellCount).toBe(2);await page.waitForTimeout(100);await openContext(second);await expect(context.getByRole('menuitem',{name:'粘贴',exact:true})).toBeDisabled();await page.keyboard.press('Escape');
  if(!executable)await page.screenshot({path:'test-results/terminal-disconnected.png'});
  await expect(second.locator('.terminal-disconnected')).toContainText('已断开');await expect(second.locator('.tabs')).toContainText('已断开');
@@ -101,14 +116,14 @@ try{
  await expect(second.locator('.terminal-disconnected')).toHaveCount(0);await expect(second.locator('.tabs')).toContainText('Renamed pane');expect(server.authCount).toBe(1);
  await expect(second.locator('.terminal-host')).toContainText('fixture ready');
  await page.setViewportSize({width:1024,height:650});
- server.disconnect();await expect(first.locator('.terminal-disconnected')).toBeVisible();await expect(second.locator('.terminal-disconnected')).toBeVisible();
+ const reconnectedInput=()=>server.shellInputs.find(([pid])=>pid===1003)?.[1]??'',beforeDisconnect=reconnectedInput();await setClipboard('disconnect_one\ndisconnect_two');await second.locator('.xterm-helper-textarea').focus();await page.keyboard.press('Control+Shift+V');await expect(pasteDialog).toBeVisible();server.disconnect();await expect(pasteDialog).toHaveCount(0);expect(reconnectedInput()).toBe(beforeDisconnect);await expect(first.locator('.terminal-disconnected')).toBeVisible();await expect(second.locator('.terminal-disconnected')).toBeVisible();
  // A disconnect transcript may scroll earlier output out of short split panes.
  // Check both complete buffers through the public copy action, not visible rows.
  await openContext(first);await context.getByRole('menuitem',{name:'全选',exact:true}).click();await openContext(first);await context.getByRole('menuitem',{name:'复制',exact:true}).click();await expect.poll(clipboard).toContain('fixture ready');
  await openContext(second);await context.getByRole('menuitem',{name:'全选',exact:true}).click();await openContext(second);await context.getByRole('menuitem',{name:'复制',exact:true}).click();await expect.poll(clipboard).toContain('fixture ready');
  await openContext(second);await context.getByRole('menuitem',{name:'关闭当前标签',exact:true}).click();await expect(page.locator('.terminal-cell')).toHaveCount(1);
  expect(errors).toEqual([]);await expect(page.locator('.error-banner')).toHaveCount(0);
- console.log('Terminal clipboard passed: async IPC, ordered copy/paste, mouse selection, content context menu, selected split targeting, keyboard menu/shortcut, multiline cancellation, limits, rejected writes, recovery and closed-session guard.');
+ console.log('Terminal clipboard passed: async IPC, selection/context/keyboard/native paste, editable multiline review, cancellation, exact edited delivery, bracketed paste, original split targeting, stale/disconnected cancellation, limits, rejected writes and recovery.');
 }catch(error){
  if(app){const page=await app.firstWindow();console.error('Clipboard banner diagnostics: '+JSON.stringify(await page.locator('.error-banner').allTextContents().catch(()=>[])));}
  throw error;

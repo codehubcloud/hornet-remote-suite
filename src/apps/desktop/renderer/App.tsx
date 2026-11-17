@@ -1,5 +1,6 @@
 import { LocalFileBrowser } from './LocalFileBrowser';
 import { ConnectionSidebar } from './ConnectionSidebar';
+import { TerminalPasteDialog } from './TerminalPasteDialog';
 import { TransferConflictHost } from './TransferConflictDialog';
 import { DirectoryTransferHost } from './DirectoryTransferHost';
 import type { ManagedKey } from '../../../packages/contracts/identities';
@@ -163,7 +164,7 @@ export function App(){
   <DirectoryTransferHost/>
   {guide&&<UserGuideDialog firstRun={guide==='startup'} close={closeGuide} tour={startTour}/>}
   {tourOpen&&<UserTour close={()=>setTourOpen(false)} manual={()=>{setTourOpen(false);setGuide('manual');}}/>}
-  <QuickCommandHost/><AutoReconnect/><CredentialAccessDialog/>
+  <QuickCommandHost/><AutoReconnect/><CredentialAccessDialog/><TerminalPasteDialog/>
   {sessionsOpen&&!guide&&!tourOpen&&<SessionsDialog profiles={s.profiles} groups={groups} pending={pending} loading={profilesLoading} suspended={Boolean(form)||groupParent!==null||Boolean(s.challenges[0])} error={s.error} close={()=>setSessionsOpen(false)} create={group=>{setConnectOnSave(false);setForm({...fresh(),group});}} edit={p=>{setConnectOnSave(false);setForm(p);}} clone={p=>{setConnectOnSave(false);setForm({...p,profileId:crypto.randomUUID(),revision:0,name:p.name+tr(' 副本')});}} remove={p=>void remove(p)} connect={p=>{setSessionsOpen(false);void connect(p,'terminal');}} newGroup={setGroupParent} refresh={()=>refreshProfiles().catch(s.fail)}/>}
   {form&&<ProfileDialog groups={groups} profile={form} connectOnSave={connectOnSave} saved={(p,shouldConnect)=>{if(shouldConnect)void connect(p,'terminal');}} close={()=>{setForm(null);setConnectOnSave(false);}}/>}
   {groupParent!==null&&<GroupDialog parent={groupParent} groups={groups} close={()=>setGroupParent(null)} save={path=>{const next=[...extraGroups,path];try{localStorage.setItem('hornet.connection.groups',JSON.stringify(next));setExtraGroups(next);setRevealGroup(path);setGroupParent(null);setQuery('');}catch(e){s.fail(e);}}}/>}

@@ -13,6 +13,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { terminalAction,terminalFonts,terminalLineHeight,terminalThemes,useTerminalPreferences,type TerminalAction } from './terminal-preferences';
 import { TerminalContextMenu,type TerminalContextAction } from './TerminalContextMenu';
 import { isTerminalClosed,reconnectView,useStore,type View } from './store';
+import { cancelTerminalPaste,needsPasteReview,reviewTerminalPaste,useTerminalPaste } from './terminal-paste';
 export function TerminalView({view,searchRequested=0}:{view:View;searchRequested?:number}){
  const globalPreferences=useTerminalPreferences(s=>s.value),preferences=useMemo(()=>({...globalPreferences,...view.profile.session?.appearance}),[globalPreferences,view.profile.session?.appearance]),resizeTerminal=useRef<(()=>void)|null>(null);
  const session=useRef(view.profile.session);session.current=view.profile.session;
@@ -51,7 +52,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
   let moving=false,movingFrozen=false;
   let inputSeq=view.restored?.inputSeq??0,ended=!!view.connectionAttempt;
   const runner=new ScriptRunner((text,signal)=>send(text,signal));
-  const endTerminal=(detail?:TerminalDisconnect)=>{if(ended)return;ended=true;runner.close();term.options.disableStdin=true;term.options.cursorBlink=false;const state=useStore.getState(),current=state.views.find(v=>v.id===view.id)??view;
+  const endTerminal=(detail?:TerminalDisconnect)=>{if(ended)return;ended=true;cancelTerminalPaste(id,view.generation);runner.close();term.options.disableStdin=true;term.options.cursorBlink=false;const state=useStore.getState(),current=state.views.find(v=>v.id===view.id)??view;
    const connection=state.connectionDisconnects[view.connectionId];
    const info=state.terminalDisconnects[id]??detail??(connection?.generation===view.generation?connection:undefined)??{reason:'remote',at:Date.now()};
    // Drain pending host output before inspecting the normal-buffer cursor.
@@ -98,15 +99,24 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
    void send(data).catch(reportInputFailure);const targets=useBroadcast.getState().targets;
    if(!ended&&targets.some(t=>t.terminalId===id))for(const target of targets)if(target.terminalId!==id)window.dispatchEvent(new CustomEvent<TerminalAction>('hornet:terminal-action',{detail:{viewId:target.viewId,terminalId:target.terminalId,kind:'input',text:data}}));
   });
+  const paste=async(text:string)=>{
+   const available=()=>terminal.current===term&&!ended&&!moving&&!runner.running&&!useStore.getState().binaryTerminals[id]&&useStore.getState().active===view.id;
+   if(!text||!available()||useTerminalPaste.getState().request)return;
+   const current=useStore.getState().views.find(v=>v.id===view.id)??view;
+   const edited=needsPasteReview(text)?await reviewTerminalPaste({viewId:view.id,terminalId:id,generation:view.generation,name:current.title??current.profile.name,text}):text;
+   if(!available())return;
+   if(edited)term.paste(edited);
+   term.focus();
+  };
   const action=(event:Event)=>{const detail=(event as CustomEvent<TerminalAction>).detail;if(detail.viewId!==view.id||detail.terminalId&&detail.terminalId!==id)return;
    if(runner.running&&['input','execute','paste','pasteSelection'].includes(detail.kind))return;
    if(detail.kind==='input'&&detail.terminalId===id&&detail.text&&!ended)void send(detail.text).catch(reportInputFailure);
    if(detail.kind==='execute'){if(ended){useStore.getState().fail(new Error(tr("终端已关闭，命令未发送。")));return;}if(detail.text){const text=detail.enter===false?detail.text:detail.text.replace(/[\r\n]+$/,'')+'\r';void send(text.replace(/\r\n|\n/g,'\r')).catch(reportInputFailure);term.focus();}}
    if(detail.kind==='copy'){const text=detail.text??term.getSelection();if(text)void window.hornet.clipboard.write(text).catch(useStore.getState().fail);term.focus();}
-   if(detail.kind==='paste'&&!ended)void window.hornet.clipboard.read().then(text=>{if(!ended&&!runner.running&&useStore.getState().active===view.id&&(!/[\r\n]/.test(text)||window.confirm(tr("粘贴多行文本可能执行命令。继续？")))){term.paste(text);term.focus();}}).catch(useStore.getState().fail);
+   if(detail.kind==='paste'&&!ended)void window.hornet.clipboard.read().then(paste).catch(useStore.getState().fail);
    if(detail.kind==='selectScreen'){const b=term.buffer.active;term.selectLines(b.viewportY,Math.min(b.length-1,b.viewportY+term.rows-1));term.focus();}
    if(detail.kind==='copyRtf'){const text=term.getSelection();if(text)void window.hornet.clipboard.writeRtf(text).catch(useStore.getState().fail);term.focus();}
-   if(detail.kind==='pasteSelection'&&!ended){const text=term.getSelection();if(text&&(!/[\r\n]/.test(text)||window.confirm(tr("粘贴多行文本可能执行命令。继续？")))){term.paste(text);term.focus();}}
+   if(detail.kind==='pasteSelection'&&!ended)void paste(term.getSelection()).catch(useStore.getState().fail);
    if(detail.kind==='reset')term.reset();
    if(detail.kind==='selectAll'){term.selectAll();term.focus();}
    if(detail.kind==='clear')term.clear();
@@ -128,7 +138,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
    setFontSize(size=>Math.max(8,Math.min(32,size+(event.deltaY<0?1:-1))));
   };
   element.current.addEventListener('wheel',onWheel,{capture:true,passive:false});
-  const onPaste=(e:ClipboardEvent)=>{const text=e.clipboardData?.getData('text/plain')??'';if(/[\r\n]/.test(text)&&!window.confirm(tr("将向 ")+view.profile.name+tr(" 粘贴多行文本，可能执行命令。继续？"))){e.preventDefault();e.stopImmediatePropagation();}};
+  const onPaste=(event:ClipboardEvent)=>{event.preventDefault();event.stopImmediatePropagation();void paste(event.clipboardData?.getData('text/plain')??'').catch(useStore.getState().fail);};
   element.current.addEventListener('paste',onPaste,true);
   // A background tab can receive the close event before its xterm mounts.
   if(isTerminalClosed(view,useStore.getState()))endTerminal();
@@ -140,7 +150,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
   window.addEventListener('hornet:move-terminal',move);
   term.focus();
   const el=element.current;
-  return()=>{window.removeEventListener('hornet:move-terminal',move);ended=true;inputAvailable.current=()=>false;clearTimeout(bellTimer);stopHighlights();onBell.dispose();stopState();unregister();window.removeEventListener('hornet:terminal-action',action);resizeTerminal.current=null;unsubscribe();input.dispose();titleChange.dispose();observer.disconnect();el.removeEventListener('wheel',onWheel,true);el.removeEventListener('paste',onPaste,true);search.current=null;terminal.current=null;term.dispose();};
+  return()=>{window.removeEventListener('hornet:move-terminal',move);ended=true;cancelTerminalPaste(id,view.generation);inputAvailable.current=()=>false;clearTimeout(bellTimer);stopHighlights();onBell.dispose();stopState();unregister();window.removeEventListener('hornet:terminal-action',action);resizeTerminal.current=null;unsubscribe();input.dispose();titleChange.dispose();observer.disconnect();el.removeEventListener('wheel',onWheel,true);el.removeEventListener('paste',onPaste,true);search.current=null;terminal.current=null;term.dispose();};
  },[view.id,view.terminalId,view.generation]);
  useEffect(()=>{
   const attempt=view.connectionAttempt,term=terminal.current;if(!attempt||!term)return;

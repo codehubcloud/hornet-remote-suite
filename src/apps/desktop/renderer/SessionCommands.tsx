@@ -137,6 +137,7 @@ export function SessionCommands({recent,autoUpdate,toggleHosts,hostsVisible,open
   {label:'帮助',access:'H',items:helpItems}
  ];
  useEffect(()=>{const key=(event:KeyboardEvent)=>{
+  if(document.querySelector('.terminal-paste-backdrop'))return;
   if(event.key==='Escape'){setHelp(null);void window.hornet.windowChrome.setFullscreen(false).catch(s.fail);return;}
   if(document.querySelector('.modal-backdrop'))return;
   let action:(()=>void)|undefined;

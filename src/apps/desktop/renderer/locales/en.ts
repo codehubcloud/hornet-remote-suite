@@ -1,5 +1,10 @@
 // Application copy only. Never translate user names, paths or terminal output.
 export const english:Record<string,string> = {
+  "多行粘贴": "Multi-line paste",
+  "目标终端：{name}": "Target terminal: {name}",
+  "编辑后确认粘贴。换行可能执行命令。": "Edit the text before pasting. Line breaks may execute commands.",
+  "粘贴内容": "Paste content",
+  "Ctrl+Enter 粘贴，Esc 取消": "Ctrl+Enter to paste, Esc to cancel",
   "收起连接管理器": "Collapse connection manager",
   "展开连接管理器": "Expand connection manager",
   "拖动页签到此格子": "Drag a tab into this cell",
