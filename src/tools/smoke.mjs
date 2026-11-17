@@ -133,7 +133,7 @@ try{
  await expect(page.locator('.terminal-host')).toBeVisible();
  const sidebar=page.locator('.terminal-files');
  await expect(sidebar.getByText('hello.txt',{exact:false})).toBeVisible();
- await expect(page.locator('.sidebar')).toBeHidden();
+ await expect(page.locator('.sidebar')).toBeVisible();
  const left=await sidebar.boundingBox(),right=await page.locator('.terminal-host').boundingBox();
  if(left.x+left.width>right.x)throw new Error('SFTP pane must be left of terminal');
  await sidebar.getByLabel('筛选当前目录').fill('no-match');
@@ -160,13 +160,11 @@ try{
  await page.getByLabel('终端标题',{exact:true}).fill('主终端');
  await page.getByRole('button',{name:'保存标题',exact:true}).click();
  await expect(page.locator('.tabs')).toContainText('主终端');
- await page.getByRole('button',{name:'主机列表',exact:true}).click();
  await expect(page.locator('.host')).toContainText('Local integration');
  await page.locator('.host .host-top strong').dblclick();
  await expect(page.locator('.terminal-cell')).toHaveCount(2);
  await page.locator('.host .host-top strong').dblclick();
  await expect(page.locator('.terminal-cell')).toHaveCount(3);
- await page.getByRole('button',{name:'主机列表',exact:true}).click();
  const first=page.locator('.terminal-cell').nth(0),second=page.locator('.terminal-cell').nth(1);
  await page.locator('.tabs .tab').filter({hasText:'主终端'}).click({button:'right'});
  await page.getByRole('menuitem',{name:'垂直分割',exact:true}).click();

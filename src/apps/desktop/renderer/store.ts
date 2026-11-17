@@ -20,6 +20,7 @@ export interface View {
  terminalIds?:string[];terminalId?:string;generation:number;path?:string;content?:string;hash?:string;
 }
 interface State {
+ workbenchOpen:boolean;closeWorkbench(fallback?:string):void;
  binaryTerminals:Record<string,boolean>;
  blankTabs:string[];blankGroups:Record<string,string>;newTab():void;closeBlankTab(id:string):void;
  tabDisplay:{numbers:boolean;title:boolean;status:boolean};setTabDisplay(key:'numbers'|'title'|'status',value:boolean):void;
@@ -39,8 +40,9 @@ interface State {
  event(event:HornetEvent):void;clearError():void;
 }
 export const useStore=create<State>((set)=>({
+ workbenchOpen:true,closeWorkbench:fallback=>set(s=>{const active=s.active==='home'?(s.views.at(-1)?.id??s.blankTabs.at(-1)??fallback??''):s.active;return {workbenchOpen:false,active,terminalLayout:selectTab(s.views,s.terminalLayout,active)};}),
  binaryTerminals:{},
- blankTabs:[],blankGroups:{},newTab:()=>set(s=>{const id='blank-'+crypto.randomUUID(),view=s.views.find(v=>v.id===s.active&&v.kind==='terminal');return {blankTabs:[...s.blankTabs,id],blankGroups:{...s.blankGroups,[id]:view?tabGroup(view):s.blankGroups[s.active]??'main'},active:id};}),closeBlankTab:id=>set(s=>{const blankGroups={...s.blankGroups};delete blankGroups[id];return {blankTabs:s.blankTabs.filter(tab=>tab!==id),blankGroups,active:s.active===id?'home':s.active};}),
+ blankTabs:[],blankGroups:{},newTab:()=>set(s=>{const id='blank-'+crypto.randomUUID(),view=s.views.find(v=>v.id===s.active&&v.kind==='terminal');return {blankTabs:[...s.blankTabs,id],blankGroups:{...s.blankGroups,[id]:view?tabGroup(view):s.blankGroups[s.active]??'main'},active:id};}),closeBlankTab:id=>set(s=>{const blankGroups={...s.blankGroups},blankTabs=s.blankTabs.filter(tab=>tab!==id);delete blankGroups[id];return {blankTabs,blankGroups,active:s.active===id?(s.workbenchOpen?'home':s.views.at(-1)?.id??blankTabs.at(-1)??''):s.active};}),
  tabDisplay:readTabDisplay(),setTabDisplay:(key,value)=>set(s=>{const tabDisplay={...s.tabDisplay,[key]:value};try{localStorage.setItem('hornet.tabs.display',JSON.stringify(tabDisplay));}catch{}return {tabDisplay};}),
  updateTerminal:(id,patch)=>set(s=>({views:s.views.map(v=>v.id===id?{...v,...patch}:v)})),
  createTabGroup:(id,axis)=>set(s=>createTabGroup(s.views,s.terminalLayout,id,axis)),moveTab:(id,groupId)=>set(s=>({...moveTab(s.views,s.terminalLayout,id,groupId),active:id})),
@@ -58,8 +60,8 @@ export const useStore=create<State>((set)=>({
  setProfiles:profiles=>set(s=>({profiles,views:s.views.map(v=>{const p=profiles.find(p=>p.profileId===v.profile.profileId);return p?{...v,profile:{...v.profile,name:p.name,description:p.description,session:p.session,revision:p.revision,remoteSystem:p.remoteSystem}}:v;})})),setTasks:tasks=>set({tasks}),setCapabilities:capabilities=>set({capabilities}),
  setTerminalIds:(id,ids)=>set(s=>({views:s.views.map(v=>v.id===id?{...v,terminalIds:ids}:v)})),
  addView:view=>set(s=>{const current=s.views.find(v=>v.id===s.active&&v.kind==='terminal'),grid=s.terminalLayout?.kind==='grid'?s.terminalLayout:null,next={...view,tabGroupId:grid&&view.kind==='terminal'?view.id:view.tabGroupId??current?.tabGroupId??s.blankGroups[s.active]};const views=[...s.views,next],blankGroups={...s.blankGroups};delete blankGroups[s.active];return {views,blankGroups,blankTabs:s.blankTabs.filter(id=>id!==s.active),terminalLayout:grid?gridTerminals([...grid.cells.filter((id):id is string=>id!==null),view.id],grid):selectTab(views,s.terminalLayout,next.id),active:view.id};}),
- removeView:id=>set(s=>{const view=s.views.find(v=>v.id===id),remaining=s.views.filter(v=>v.id!==id),next=view&&remaining.find(v=>v.kind==='terminal'&&tabGroup(v)===tabGroup(view));return {views:remaining,terminalLayout:removeTab(s.views,s.terminalLayout,id),active:s.active===id?(next?.id??(s.terminalLayout?.kind==='grid'?remaining[0]?.id:remaining.find(v=>v.kind==='terminal')?.id)??'home'):s.active};}),
- setActive:active=>set(s=>({active,terminalLayout:selectTab(s.views,s.terminalLayout,active)})),fail:e=>set({error:e instanceof Error?e.message:String(e)}),clearError:()=>set({error:''}),
+ removeView:id=>set(s=>{const view=s.views.find(v=>v.id===id),remaining=s.views.filter(v=>v.id!==id),next=view&&remaining.find(v=>v.kind==='terminal'&&tabGroup(v)===tabGroup(view));return {views:remaining,terminalLayout:removeTab(s.views,s.terminalLayout,id),active:s.active===id?(next?.id??(s.terminalLayout?.kind==='grid'?remaining[0]?.id:remaining.find(v=>v.kind==='terminal')?.id)??(s.workbenchOpen?'home':remaining.at(-1)?.id??s.blankTabs.at(-1)??'')):s.active};}),
+ setActive:active=>set(s=>({active,...(active==='home'?{workbenchOpen:true}:{}),terminalLayout:selectTab(s.views,s.terminalLayout,active)})),fail:e=>set({error:e instanceof Error?e.message:String(e)}),clearError:()=>set({error:''}),
  event:event=>set(s=>{
   if(event.type==='profile.system')return {profiles:s.profiles.map(p=>p.profileId===event.profileId?{...p,remoteSystem:event.system}:p),views:s.views.map(v=>v.profile.profileId===event.profileId?{...v,profile:{...v.profile,remoteSystem:event.system}}:v)};
   if(event.type==='terminal.binary')return {binaryTerminals:{...s.binaryTerminals,[event.terminalId]:event.active}};

@@ -1,5 +1,7 @@
 // Traditional Chinese application copy; user data is never converted.
 export const traditionalChinese:Record<string,string> = {
+  "收起连接管理器": "收合連線管理員",
+  "展开连接管理器": "展開連線管理員",
   "拖动页签到此格子": "將分頁拖曳至此格子",
   "调整网格列宽": "調整網格欄寬",
   "调整网格行高": "調整網格列高",

@@ -1,5 +1,7 @@
 // Application copy only. Never translate user names, paths or terminal output.
 export const english:Record<string,string> = {
+  "收起连接管理器": "Collapse connection manager",
+  "展开连接管理器": "Expand connection manager",
   "拖动页签到此格子": "Drag a tab into this cell",
   "调整网格列宽": "Resize grid column",
   "调整网格行高": "Resize grid row",

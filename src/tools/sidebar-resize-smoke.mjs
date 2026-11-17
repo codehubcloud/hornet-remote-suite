@@ -24,6 +24,13 @@ try{
  await page.getByRole('button',{name:'主机列表',exact:true}).click();await expect(splitter).toHaveCount(0);await expect(sidebar).toBeHidden();
  await page.getByRole('button',{name:'主机列表',exact:true}).click();await expect.poll(width).toBe(408);
  await page.reload();await expect.poll(width).toBe(408);
+ const search=page.getByRole('textbox',{name:'搜索主机',exact:true});await search.fill('keep this filter');
+ const workspaceWidth=(await page.locator('.workspace').boundingBox()).width;
+ await page.getByRole('button',{name:'收起连接管理器',exact:true}).click();await expect.poll(width).toBe(28);await expect(search).toBeHidden();await expect(splitter).toHaveCount(0);
+ expect((await page.locator('.workspace').boundingBox()).width).toBeGreaterThan(workspaceWidth);await expect(page.getByRole('button',{name:'展开连接管理器',exact:true})).toHaveAttribute('aria-expanded','false');
+ await page.getByRole('button',{name:'展开连接管理器',exact:true}).click();await expect.poll(width).toBe(408);await expect(search).toHaveValue('keep this filter');
+ await page.getByRole('button',{name:'收起连接管理器',exact:true}).click();await page.reload();await expect.poll(width).toBe(28);
+ await page.getByRole('button',{name:'展开连接管理器',exact:true}).click();await expect.poll(width).toBe(408);await search.clear();
  // A small window constrains the displayed width without losing the preference.
  await splitter.focus();await page.keyboard.press('End');
  await app.evaluate(({BrowserWindow})=>{const win=BrowserWindow.getAllWindows()[0];win.setMinimumSize(500,500);win.setSize(800,720);});
@@ -31,14 +38,24 @@ try{
  expect((await page.locator('.workspace').boundingBox()).width).toBeGreaterThanOrEqual(320);
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1200,800));await expect.poll(width).toBe(600);
  await splitter.dblclick();
+ await page.getByRole('button',{name:'收起连接管理器',exact:true}).click();await expect.poll(width).toBe(28);
  await page.getByRole('button',{name:'本地终端',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'本地终端',exact:true});await expect(dialog).toBeVisible();
  await dialog.getByRole('combobox',{name:'本地 Shell',exact:true}).selectOption(process.platform==='win32'?'cmd':'bash');await dialog.getByRole('button',{name:'打开终端',exact:true}).click();
  const terminal=page.locator('.terminal-host:visible');await expect(terminal).toBeVisible();
- await page.getByRole('button',{name:'主机列表',exact:true}).click();await expect(splitter).toBeVisible();
+ await expect(sidebar).toBeVisible();await expect.poll(width).toBe(28);await page.getByRole('button',{name:'展开连接管理器',exact:true}).click();await expect.poll(width).toBe(248);
+ await expect(splitter).toBeVisible();await expect(page.locator('.workspace [data-workbench-tab]').getByRole('button',{name:'◈ 工作台',exact:true})).toBeVisible();await expect(search).toBeVisible();
+ // Explicit visibility applies to the whole workspace, including the home view.
+ await page.getByRole('button',{name:'主机列表',exact:true}).click();await expect(sidebar).toBeHidden();
+ await page.getByRole('button',{name:'主机列表',exact:true}).click();await expect(sidebar).toBeVisible();
+ await page.locator('.workspace [data-workbench-tab]').getByRole('button',{name:'◈ 工作台',exact:true}).click();await expect(page.getByRole('region',{name:'快速开始',exact:true})).toBeVisible();
+ await expect(search).toBeVisible();await page.locator('.workspace [data-tab-view-id] button').first().click();await expect(terminal).toBeVisible();await expect(search).toBeVisible();
  const id=await page.locator('.terminal-cell.selected').getAttribute('data-terminal-id');await drag(120);
  expect(await page.locator('.terminal-cell.selected').getAttribute('data-terminal-id')).toBe(id);
+ const expandedWidth=await width();await page.getByRole('button',{name:'收起连接管理器',exact:true}).click();await expect.poll(width).toBe(28);
  await terminal.click();await page.keyboard.type('echo SIDEBAR_SESSION_ALIVE');await page.keyboard.press('Enter');await expect(terminal).toContainText('SIDEBAR_SESSION_ALIVE');
+ await page.screenshot({path:'test-results/sidebar-collapsed.png'});
+ await page.getByRole('button',{name:'展开连接管理器',exact:true}).click();await expect.poll(width).toBe(expandedWidth);expect(await page.locator('.terminal-cell.selected').getAttribute('data-terminal-id')).toBe(id);
  await page.screenshot({path:'test-results/sidebar-resize.png'});
  console.log('Sidebar resize passed: mouse drag, limits, keyboard, reset, hide/show, reload, window constraints and live terminal continuity.');
 }catch(error){if(page)await page.screenshot({path:'test-results/sidebar-resize-failure.png',timeout:5000}).catch(()=>{});throw error;}

@@ -1,6 +1,6 @@
 {
   "name": "hornet-remote-suite",
-  "version": "0.0.42",
+  "version": "0.0.43",
   "private": true,
   "description": "Unified remote workstation",
   "main": "dist/main.cjs",
@@ -32,6 +32,8 @@
     "test:local-terminal": "node tools/local-terminal-smoke.mjs",
     "test:linux-master-password": "node tools/linux-master-password-smoke.mjs",
     "test:workspace-navigation": "node tools/workspace-navigation-smoke.mjs",
+    "test:workbench-tab": "node tools/workbench-tab-smoke.mjs",
+    "test:workbench-tab:package": "node tools/workbench-tab-smoke.mjs --packaged",
     "test:sidebar-resize": "node tools/sidebar-resize-smoke.mjs",
     "test:sidebar-resize:package": "node tools/sidebar-resize-smoke.mjs --packaged",
     "test:grid-split": "node tools/grid-split-smoke.mjs",
