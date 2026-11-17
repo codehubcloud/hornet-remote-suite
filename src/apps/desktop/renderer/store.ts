@@ -31,8 +31,8 @@ interface State {
  closedTerminals:Record<string,boolean>;reconnecting:Record<string,boolean>;
  replaceView(id:string,view:View):void;setReconnecting(id:string,value:boolean):void;
  logs:TerminalLog[];setLogs(logs:TerminalLog[]):void;
- terminalLayout:SplitTree|null;terminalMenu:{viewId:string;x:number;y:number}|null;
- setTerminalLayout(layout:SplitTree|null):void;tileTerminals(axis:'horizontal'|'vertical'|'grid'):void;placeGridTerminal(id:string,index:number):void;renameTerminal(id:string,title:string):void;setTerminalMenu(menu:{viewId:string;x:number;y:number}|null):void;
+ terminalLayout:SplitTree|null;terminalMenu:{viewId:string;x:number;y:number;anchor?:HTMLElement}|null;
+ setTerminalLayout(layout:SplitTree|null):void;tileTerminals(axis:'horizontal'|'vertical'|'grid'):void;placeGridTerminal(id:string,index:number):void;renameTerminal(id:string,title:string):void;setTerminalMenu(menu:{viewId:string;x:number;y:number;anchor?:HTMLElement}|null):void;
  profiles:Profile[];tasks:TaskSnapshot[];capabilities:Capability[];views:View[];active:string;
  error:string;challenges:Extract<HornetEvent,{type:'challenge'}>[];connectionStates:Record<string,string>;
  setProfiles(profiles:Profile[]):void;setTasks(tasks:TaskSnapshot[]):void;setCapabilities(capabilities:Capability[]):void;

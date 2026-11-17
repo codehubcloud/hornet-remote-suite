@@ -52,7 +52,13 @@ try{
  await page.screenshot({path:'test-results/tab-reorder-mixed.png'});
  // Three terminals leave two peer tabs in one pane after creating a group.
  await quick('Drag fixture');await expect.poll(()=>server.shellCount).toBe(3);const third=(await order()).at(-1);
- await title(third).click({button:'right'});await page.getByRole('menu',{name:'终端标题菜单',exact:true}).getByRole('menuitem',{name:'新选项卡组',exact:true}).hover();
+ await expect(page.locator('.terminal-cell.selected .terminal-host')).toContainText('fixture ready');
+ await title(third).click({button:'right'});
+ // Live output scrolls the terminal without moving its title or context menu.
+ server.writeShell(1003,'\r\n'+Array.from({length:80},(_,i)=>'background-menu-'+i).join('\r\n')+'\r\n');
+ await expect(page.locator('.terminal-cell.selected .terminal-host')).toContainText('background-menu-79');
+ await page.locator('.terminal-cell.selected .terminal-host').evaluate(element=>element.dispatchEvent(new Event('scroll')));
+ await expect(page.getByRole('menu',{name:'终端标题菜单',exact:true})).toBeVisible();await page.getByRole('menu',{name:'终端标题菜单',exact:true}).getByRole('menuitem',{name:'新选项卡组',exact:true}).hover();
  await page.getByRole('menu',{name:'新选项卡组',exact:true}).getByRole('menuitem',{name:'垂直分割',exact:true}).click();await expect(page.locator('.terminal-cell:visible')).toHaveCount(2);
  const peers=tab(first).locator('..'),peerOrder=()=>peers.locator('[data-tab-view-id]').evaluateAll(tabs=>tabs.map(tab=>tab.dataset.tabViewId));
  const before=await peerOrder();expect(before).toEqual([second,first]);await drag(first,second);await expect.poll(peerOrder).toEqual([first,second]);await expect(tab(third)).toHaveClass(/active/);

@@ -1,5 +1,11 @@
 # 核心版本验证记录
 
+### 2026-11-17：0.0.43 修复后台滚动关闭标题菜单
+
+run 44036992225（提交 c057cf81fcf4e73062d701bb707149f522efb6c1）中 verify、Windows x64、macOS Intel、Linux x64/ARM64 全部通过；macOS ARM64 的多行粘贴和分屏验收通过，但后续标签排序验收的“新选项卡组”菜单被关闭，publish 正确跳过，0.0.43 未公开。定位到标题菜单未传入现有 ContextMenu 的 anchor，任意外部滚动都会将菜单关闭。本机回归加入后台输出与滚动事件后可复现菜单消失；修复为绑定被点击的标签锚点，标签位置不变时保持菜单，关闭标签后清理菜单引用。修复后实际桌面 test:tab-reorder 通过，日志为 .cache/release-0043/menu-scroll-before-fix.log 与云端 mac-arm64-job.log，八语发布说明补充该修复。
+
+菜单修复后完整 check 再次通过（67 个文件，313 项通过、2 项平台跳过），4 项发布脚本检查通过，日志为 .cache/release-0043/check-menu-fix.log。
+
 ### 2026-11-17：0.0.43 加入可编辑多行粘贴
 
 首次发布 run 44033645768 在 verify 阶段按新增需求取消，提交 8e668c99dfca5c498bd8253427db34ada0cece36 未公开发布。继续使用尚未发布的 0.0.43，新增多行粘贴编辑窗口：右键、菜单、Ctrl+Shift+V、原生粘贴事件及粘贴选择内容共用入口；Enter 保留编辑，Ctrl+Enter 确认、Esc 取消。确认前不发送，确认后仅由原 xterm.paste 发送编辑内容，不追加回车，保留括号粘贴模式。请求绑定 viewId、terminalId 和 generation，目标关闭、断开、切换或原终端卸载时取消，拒绝重复和过期确认。
