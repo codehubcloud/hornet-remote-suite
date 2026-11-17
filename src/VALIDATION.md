@@ -1,5 +1,27 @@
 # 核心版本验证记录
 
+### 2026-11-17：0.0.43 已正式发布并完成公开附件核对
+
+源码分支 release/0.0.43，构建提交 82a863ae0100a5d3042235c25bdc9fa08756bf9a。[成功 run 44040556440](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/44040556440) attempt 1 的 verify、Windows x64、macOS Intel/ARM64、Linux x64/ARM64 五个 build 及 publish 全部成功。每个平台实际包内程序均通过多行粘贴编辑、工作台关闭/重开、标签拖动、菜单后台滚动、侧栏、网格、水平/垂直分屏及原有发布验收。
+
+[公开 0.0.43](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.43) 已核对为 stable、非草稿且 latest。九个附件齐全：七个安装包、SHA256SUMS、release-notes.json。七个安装包的 GitHub 上传摘要与清单一致；元数据文件按实际下载字节核对摘要，八语内容与构建源码一致，公开正文仅英文，旧 0.0.42 的全部附件名称、大小和摘要保持不变。
+
+| 安装包 | 大小（字节） |
+| --- | ---: |
+| Hornet-Remote-Suite-0.0.43-windows-x64.exe | 105592490 |
+| Hornet-Remote-Suite-0.0.43-macos-x64.dmg | 141132489 |
+| Hornet-Remote-Suite-0.0.43-macos-arm64.dmg | 137236801 |
+| Hornet-Remote-Suite-0.0.43-linux-x86_64.AppImage | 132880619 |
+| Hornet-Remote-Suite-0.0.43-linux-arm64.AppImage | 134183031 |
+| Hornet-Remote-Suite-0.0.43-linux-amd64.deb | 103393568 |
+| Hornet-Remote-Suite-0.0.43-linux-arm64.deb | 98919176 |
+
+从公开下载地址取得完整 Linux x86_64 AppImage，SHA-256 为 0c07cd138531277e0403c13d4c7ab6fa885901aca91ab851dcf7169a97fe36f9，与 SHA256SUMS 及 GitHub 摘要一致，ELF64、x86_64 与 AppImage type 2 标记通过。文件和元数据位于 release/0.0.43/，证据为 .cache/release-0043/verified.json、run.json 和 run-rest.json。Linux 启动由 CI 的实际解包程序验证，本机 Windows 未做 FUSE 挂载运行；真实硬件及签名边界与既有发布相同。
+
+使用独立临时数据启动本地 0.0.42 r4 程序，通过正式 GitHub API 检查更新：发现 0.0.43、available=true、installerAvailable=true，实际加载八语发布说明；未下载或安装 Windows 更新，未修改用户真实配置或安装目录。证据为 .cache/release-0043/old-client-update-verified.json。
+
+下载仓 README 已独立提交并推送至 c2611096e55f7ff2eede5748ca1fbba49b8f362d，更新最新版本、功能说明和 Ubuntu 下载示例。已公开安装包及构建提交不再改写，后续本段发布记录仅为文档提交。
+
 ### 2026-11-17：0.0.43 修复后台滚动关闭标题菜单
 
 run 44036992225（提交 c057cf81fcf4e73062d701bb707149f522efb6c1）中 verify、Windows x64、macOS Intel、Linux x64/ARM64 全部通过；macOS ARM64 的多行粘贴和分屏验收通过，但后续标签排序验收的“新选项卡组”菜单被关闭，publish 正确跳过，0.0.43 未公开。定位到标题菜单未传入现有 ContextMenu 的 anchor，任意外部滚动都会将菜单关闭。本机回归加入后台输出与滚动事件后可复现菜单消失；修复为绑定被点击的标签锚点，标签位置不变时保持菜单，关闭标签后清理菜单引用。修复后实际桌面 test:tab-reorder 通过，日志为 .cache/release-0043/menu-scroll-before-fix.log 与云端 mac-arm64-job.log，八语发布说明补充该修复。
