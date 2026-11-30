@@ -23,7 +23,24 @@ try{
   cp.spawn=(editor,args,options)=>{const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();let input='';child.stdin.on('data',data=>input+=data);child.stdin.on('finish',()=>{void(async()=>{try{const request=JSON.parse(input),before=await fs.readFile(request.path);globalThis.__editorCalls.push({editor,args,options,op:request.op,bytes:before.length});await fs.appendFile(request.path,'\nEDITED_LOCALLY');child.stdout.write('{"completed":true}\n');child.emit('close',0);}catch(error){child.emit('error',error);}})();});return child;};
  });
  const remote=page.locator('.remote-file-pane .files'),row=remote.getByRole('row').filter({hasText:'large file.txt'});
- await row.click({button:'right'});await expect(page.getByRole('menuitem',{name:'用本地编辑器打开',exact:true})).toHaveCount(0);
+ async function openFileActions(){
+  await row.click({button:'right'});
+  if(process.platform==='linux'){
+   const menu=page.getByRole('menu',{name:'文件操作',exact:true});await expect(menu).toBeVisible();
+   for(const name of ['下载','编辑','重命名','权限','删除'])await expect(menu.getByRole('menuitem',{name,exact:true})).toBeEnabled();
+   await page.keyboard.press('Escape');await expect(menu).toHaveCount(0);
+   await row.focus();await page.keyboard.press('Shift+F10');await expect(menu).toBeVisible();
+   await menu.getByRole('menuitem',{name:'编辑',exact:true}).click();
+  }
+  await expect(page.getByRole('menuitem',{name:'用本地编辑器打开',exact:true})).toHaveCount(0);
+ }
+ if(process.platform==='linux'){
+  await row.click({button:'right'});await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();
+  expect(await app.evaluate(()=>globalThis.__editorCalls.length)).toBe(0);
+  expect(await page.evaluate(async()=>(await window.hornet.task.list()).length)).toBe(0);
+  await page.keyboard.press('Escape');
+ }
+ await openFileActions();
  await expect(remote.getByRole('button',{name:'上传编辑内容',exact:true})).toBeVisible();expect(server.files.get('/large file.txt')).toEqual(original);
  const calls=await app.evaluate(()=>globalThis.__editorCalls);expect(calls).toHaveLength(1);expect(calls[0].bytes).toBe(original.length);if(process.platform==='win32'){expect(calls[0].editor).toMatch(/NativeHost\.exe$/);expect(calls[0].op).toBe('fileMenu');expect(calls[0].args).toHaveLength(0);expect(calls[0].options.shell).toBe(false);}else expect(calls[0].op).toBe('reveal');
  await remote.getByRole('button',{name:'上传编辑内容',exact:true}).click();const conflict=page.getByRole('dialog',{name:'目标文件已存在',exact:true});await expect(conflict).toBeVisible();await conflict.getByLabel('操作',{exact:true}).selectOption('replace');await conflict.getByRole('button',{name:'确定',exact:true}).click();
@@ -31,7 +48,15 @@ try{
  await expect.poll(()=>page.evaluate(async()=>(await window.hornet.task.list()).every(task=>task.state==='succeeded'))).toBe(true);
  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.webContents.setBackgroundThrottling(false);window.showInactive();}});await page.screenshot({path:'test-results/external-editor.png'});
  await remote.getByRole('button',{name:'结束编辑',exact:true}).click();await expect(remote.getByRole('button',{name:'上传编辑内容',exact:true})).toHaveCount(0);expect(errors).toEqual([]);
- await row.click({button:'right'});await expect(remote.getByRole('button',{name:'上传编辑内容',exact:true})).toBeVisible();expect(await app.evaluate(()=>globalThis.__editorCalls.length)).toBe(2);await remote.getByRole('button',{name:'结束编辑',exact:true}).click();expect(errors).toEqual([]);
+ await openFileActions();await expect(remote.getByRole('button',{name:'上传编辑内容',exact:true})).toBeVisible();expect(await app.evaluate(()=>globalThis.__editorCalls.length)).toBe(2);await remote.getByRole('button',{name:'结束编辑',exact:true}).click();expect(errors).toEqual([]);
+ if(process.platform==='linux'){
+  await page.locator('.workspace [data-tab-view-id] button').first().click();
+  const compact=page.locator('.terminal-files .files-compact').getByRole('row').filter({hasText:'large file.txt'});
+  const before=await page.evaluate(async()=>(await window.hornet.task.list()).length);
+  await compact.click({button:'right'});await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();
+  expect(await app.evaluate(()=>globalThis.__editorCalls.length)).toBe(2);expect(await page.evaluate(async()=>(await window.hornet.task.list()).length)).toBe(before);
+  await page.keyboard.press('Escape');await compact.focus();await page.keyboard.press('Shift+F10');await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();await page.keyboard.press('Escape');
+ }
  console.log('System file actions passed: direct file right-click without editor picker, verified 256 KiB download, system helper arguments, conflict-reviewed upload and finished editing.');
 }catch(error){if(page)await page.screenshot({path:'test-results/external-editor-failure.png',timeout:5000}).catch(()=>{});throw error;}
 finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

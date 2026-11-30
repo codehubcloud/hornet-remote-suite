@@ -30,6 +30,8 @@ jobs:
         run: xvfb-run -a npm run test:terminal-rendering
       - name: Open a real Linux terminal through the desktop dialog
         run: xvfb-run -a npm run test:local-terminal
+      - name: Keep Linux remote file actions in the application context menu
+        run: xvfb-run -a npm run test:external-editor
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
