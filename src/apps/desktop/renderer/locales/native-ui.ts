@@ -1,6 +1,7 @@
 // Reviewed interface copy. Detailed protocol help falls back to the English catalog.
 // Columns: Japanese, Korean, German, French, Spanish. Keep user data out of this table.
 export const nativeUi:Record<string,readonly [string,string,string,string,string]>={
+"调整列宽：{name}":["列幅を調整: {name}","열 너비 조정: {name}","Spaltenbreite ändern: {name}","Redimensionner la colonne : {name}","Cambiar ancho de columna: {name}"],
 "开始时间":["開始時刻","시작 시간","Startzeit","Heure de début","Hora de inicio"],
 "结束时间":["終了時刻","종료 시간","Endzeit","Heure de fin","Hora de fin"],
 "暂停传输":["転送を一時停止","전송 일시 중지","Übertragung pausieren","Suspendre le transfert","Pausar transferencia"],

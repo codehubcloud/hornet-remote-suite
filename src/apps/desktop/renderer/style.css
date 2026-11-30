@@ -341,3 +341,8 @@
 .transfer-table th:nth-child(13){width:95px}
 .transfer-timestamp,.compact-transfer-times{font-variant-numeric:tabular-nums}
 .transfer-table{min-width:1450px}
+
+.transfer-table th{position:sticky;top:0;overflow:hidden;text-overflow:ellipsis;padding-right:12px}
+.transfer-column-grip{position:absolute;top:0;right:0;bottom:0;width:7px;cursor:col-resize;touch-action:none;user-select:none;z-index:2}
+.transfer-column-grip:hover,.transfer-column-grip:focus-visible{background:var(--c-36c9b9);outline:none}
+.transfer-table td{overflow:hidden;text-overflow:ellipsis}

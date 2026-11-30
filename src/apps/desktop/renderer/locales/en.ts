@@ -1,5 +1,6 @@
 // Application copy only. Never translate user names, paths or terminal output.
 export const english:Record<string,string> = {
+"调整列宽：{name}":"Resize column: {name}",
 "开始时间":"Start time",
 "结束时间":"End time",
 "暂停传输":"Pause transfer",

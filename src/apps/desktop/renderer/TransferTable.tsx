@@ -3,12 +3,16 @@ import { t as tr,formatDate } from './i18n';
 import { useStore } from './store';
 import { formatBytes } from './FileView';
 import { TransferProgress,transferDuration,transferStateLabels } from '../../../packages/core/transfer-progress';
+import {useColumnWidths,minColumnWidth,maxColumnWidth} from './use-column-widths';
+const columns=['名称','状态','进度','大小','本地路径','方向','远程路径','速度','预计剩余时间','消耗时间','开始时间','结束时间','操作'];
 export function TransferTable(){
  const s=useStore(),[,tick]=useState(0),progress=useRef(new TransferProgress());
+ const {widths,handle}=useColumnWidths('hornet.transfer.columnWidths.v1',columns.length);
  useEffect(()=>{const timer=setInterval(()=>tick(value=>value+1),500);return()=>clearInterval(timer);},[]);
  const now=Date.now();progress.current.prune(s.tasks);
  if(!s.tasks.length)return <div className="task-body"><div className="no-tasks">{tr('暂无传输任务。上传和下载会在此显示进度。')}</div></div>;
- return <div className="task-body"><div className="transfer-table-scroll"><table className="transfer-table" aria-label={tr('文件传输列表')}><thead><tr>{['名称','状态','进度','大小','本地路径','方向','远程路径','速度','预计剩余时间','消耗时间','开始时间','结束时间','操作'].map(label=><th key={label}>{tr(label)}</th>)}</tr></thead><tbody>{s.tasks.map(task=>{
+ const total=widths?.reduce((sum,width)=>sum+width,0);
+ return <div className="task-body"><div className="transfer-table-scroll"><table className="transfer-table" style={total?{width:total,minWidth:total}:undefined} aria-label={tr('文件传输列表')}>{widths&&<colgroup>{widths.map((width,index)=><col key={columns[index]} style={{width}}/>)}</colgroup>}<thead><tr>{columns.map((label,index)=><th key={label} aria-label={tr(label)} style={widths?{width:widths[index]}:undefined}>{tr(label)}<span className="transfer-column-grip" role="separator" tabIndex={0} aria-label={tr('调整列宽：{name}',{name:tr(label)})} title={tr('调整列宽：{name}',{name:tr(label)})} aria-orientation="vertical" aria-valuemin={minColumnWidth} aria-valuemax={maxColumnWidth} aria-valuenow={widths?.[index]} {...handle(index)}/></th>)}</tr></thead><tbody>{s.tasks.map(task=>{
   const m=progress.current.sample(task,now);
   return <tr className="task" key={task.taskId} data-task-id={task.taskId}>
    <td title={task.name}><strong>{task.name}</strong></td>

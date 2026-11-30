@@ -62,6 +62,19 @@ try{
  await expect(tasks.getByRole('columnheader',{name:'开始时间',exact:true})).toBeVisible();
  await expect(tasks.getByRole('columnheader',{name:'结束时间',exact:true})).toBeVisible();
  const completed=tasks.locator('.task').filter({hasText:'progress.bin'});await expect(completed.locator('.transfer-timestamp').nth(0)).toHaveText(times[0]);await expect(completed.locator('.transfer-timestamp').nth(1)).toHaveText(times[1]);
+ const nameHeader=tasks.getByRole('columnheader',{name:'名称',exact:true}),stateHeader=tasks.getByRole('columnheader',{name:'状态',exact:true}),nameGrip=tasks.getByRole('separator',{name:'调整列宽：名称',exact:true});
+ const columnWidth=async header=>(await header.boundingBox()).width;
+ const originalWidth=await columnWidth(nameHeader),neighbourWidth=await columnWidth(stateHeader);
+ async function resizeColumn(grip,delta,cancel=false){await grip.scrollIntoViewIfNeeded();const box=await grip.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+delta,box.y+box.height/2,{steps:10});if(cancel)await page.keyboard.press('Escape');await page.mouse.up();}
+ await resizeColumn(nameGrip,80);await expect.poll(()=>columnWidth(nameHeader)).toBeCloseTo(originalWidth+80,0);expect(await columnWidth(stateHeader)).toBeCloseTo(neighbourWidth,0);
+ await nameGrip.focus();await page.keyboard.press('ArrowLeft');await expect.poll(()=>columnWidth(nameHeader)).toBeCloseTo(originalWidth+64,0);
+ await resizeColumn(nameGrip,50,true);await expect.poll(()=>columnWidth(nameHeader)).toBeCloseTo(originalWidth+64,0);
+ const endHeader=tasks.getByRole('columnheader',{name:'结束时间',exact:true}),endWidth=await columnWidth(endHeader);
+ await resizeColumn(tasks.getByRole('separator',{name:'调整列宽：结束时间',exact:true}),60);await expect.poll(()=>columnWidth(endHeader)).toBeCloseTo(endWidth+60,0);
+ const savedWidths=await page.evaluate(()=>JSON.parse(localStorage.getItem('hornet.transfer.columnWidths.v1')));expect(savedWidths).toHaveLength(13);
+ await tasks.getByRole('combobox',{name:'任务中心位置',exact:true}).selectOption('left');await tasks.getByRole('combobox',{name:'任务中心位置',exact:true}).selectOption('bottom');
+ await expect.poll(()=>columnWidth(nameHeader)).toBeCloseTo(originalWidth+64,0);await expect.poll(()=>columnWidth(endHeader)).toBeCloseTo(endWidth+60,0);
+ await tasks.locator('.transfer-table-scroll').evaluate(el=>el.scrollLeft=0);
  await tasks.getByRole('combobox',{name:'任务中心位置',exact:true}).selectOption('left');
  await tasks.locator('.task').filter({hasText:'progress.bin'}).click({button:'right'});for(const name of ['暂停传输','继续传输','终止传输'])await expect(page.getByRole('menuitem',{name,exact:true})).toBeDisabled();await page.getByRole('menuitem',{name:'清除此条记录',exact:true}).click();await expect(tasks.locator('.task')).toHaveCount(0);
  await tasks.getByRole('button',{name:'刷新任务',exact:true}).click();await expect(tasks.locator('.task')).toHaveCount(0);expect(await page.evaluate(()=>window.hornet.task.list())).toEqual([]);
@@ -131,6 +144,8 @@ try{
  const stopping=await page.evaluate(async()=>{const profile=(await window.hornet.profiles.list())[0],lease=await window.hornet.connection.open(profile.profileId,'files'),grant=await window.hornet.file.choose('upload'),task=await window.hornet.transfer.start(lease.connectionId,'upload',grant.pathGrantId,'/stop-menu.bin',crypto.randomUUID());return {taskId:task.taskId,leaseId:lease.leaseId};});
  await expect.poll(()=>page.evaluate(async id=>(await window.hornet.task.list()).find(task=>task.taskId===id)?.transferredBytes??0,stopping.taskId),{timeout:30000}).toBeGreaterThan(0);
  await tasks.locator('[data-task-id="'+stopping.taskId+'"]').click({button:'right'});await page.getByRole('menuitem',{name:'终止传输',exact:true}).click();await expect.poll(()=>page.evaluate(async id=>(await window.hornet.task.list()).find(task=>task.taskId===id)?.state,stopping.taskId)).toBe('cancelled');expect(server.files.has('/stop-menu.bin')).toBe(false);await page.evaluate(id=>window.hornet.connection.release(id),stopping.leaseId);
- console.log('Transfer UI passed: context-menu pause/resume/stop with real transfers and state guards, queue geometry, destination conflicts, directory policies, history and log clearing.');
+ await page.reload();await expect(nameHeader).toBeVisible({timeout:30000});
+ await expect.poll(()=>columnWidth(nameHeader)).toBeCloseTo(originalWidth+64,0);await expect.poll(()=>columnWidth(endHeader)).toBeCloseTo(endWidth+60,0);
+ console.log('Transfer UI passed: column resizing, keyboard, cancellation, restored widths after dock changes/reload, task controls, dates, destination conflicts, directory policies, history and logs.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/file-transfer-ui-failure.png'}).catch(()=>{});throw error;}
 finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
