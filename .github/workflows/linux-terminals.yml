@@ -1,5 +1,11 @@
 name: Verify Linux terminals
 on:
+  push:
+    branches: ['fix/linux-context-menu']
+    paths:
+      - '.github/workflows/linux-terminals.yml'
+      - 'src/apps/desktop/renderer/FileView.tsx'
+      - 'src/tools/external-editor-smoke.mjs'
   workflow_dispatch:
 permissions:
   contents: read
