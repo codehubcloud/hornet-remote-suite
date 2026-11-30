@@ -167,7 +167,8 @@ if ($StartupProbeInstaller) {
     # Real application probe: only cancel the startup confirmation. Never click
     # Next/Install/OK or close a real running Hornet during this test.
     if (!$StartupProbeDirectory) { throw 'An isolated startup probe directory is required.' }
-    $probe = Start-Process -FilePath $StartupProbeInstaller -ArgumentList "/currentuser /D=$StartupProbeDirectory" -WindowStyle Hidden -PassThru
+    Assert-UserManifest $StartupProbeInstaller
+    $probe = Start-Process -FilePath $StartupProbeInstaller -ArgumentList "/D=$StartupProbeDirectory" -WindowStyle Hidden -PassThru
     try {
         $script:probeConfirmation = [IntPtr]::Zero
         Wait-Condition {
@@ -185,6 +186,7 @@ if ($StartupProbeInstaller) {
         $snapshot=Join-Path $projectDirectory 'test-results\installer-files-in-use.png'
         New-Item -ItemType Directory -Path (Split-Path $snapshot -Parent) -Force | Out-Null
         [InstallerUI]::SaveWindow($script:probeConfirmation,$snapshot)
+        if([InstallerUI]::Elevated($probe.Id) -ne [InstallerUI]::Elevated($PID)){throw 'Actual installer changed the calling user elevation level.'}
         [InstallerUI]::Click($script:probeConfirmation,2)
         if (!$probe.WaitForExit(15000) -or $probe.ExitCode -ne 2) { throw 'Real installer did not cancel without installation.' }
         Write-Output 'Real installer startup confirmation passed: running genuine app in a different directory; Cancel only, no Next/Install click.'
