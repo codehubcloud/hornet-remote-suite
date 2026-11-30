@@ -1204,3 +1204,13 @@ Windows NSIS 配置显式关闭 allowElevation、selectPerMachineByDefault 和 p
 本机测试进程 TokenElevation=false，在普通非提权令牌下生成隔离的真实 NSIS 测试安装器并完成完整回归。新增检查通过：读取实际安装器及安装后卸载器 PE 的 RT_MANIFEST，requestedExecutionLevel 均为 asInvoker；无 resources/elevate.exe；/allusers 退出码 2 且不安装程序文件；常规启动不提供 /currentuser 参数仍保持调用者令牌，安装信息写入 HKCU。测试覆盖旧延后 InstallMode=all 元数据仍按用户模式恢复，以及冷安装、取消保护、静默拒绝关闭应用、延后、升级后单次重开、便携版识别、迁移目录和当前用户卸载完成。卸载检查等待实际程序文件移除，避免只等待自删除引导进程退出。4 项发布配置测试同时通过。
 
 测试未安装或卸载用户的实际 Hornet，未修改系统 UAC、HKLM 或账户权限。所生成的是隔离验收夹具，并非交付给用户的新版 Hornet 安装包；公开 0.0.44 与此前本地安装包均未覆盖，尚需后续正式打包才能获得这些修复。
+
+### 2026-11-30：0.0.45 Windows x64 本地安装包
+
+用户要求生成安装包。以 `a6d06cac2141d4f720343d5d84a8b518bfb30e76` 为构建提交，在独立 `src/release/local-0.0.45-20261130/` 生成 Windows x64 EXE；公开最新版仍为 0.0.44，未覆盖旧包或触发公开发布。package.json、锁文件、八语说明和发布表单版本同步为 0.0.45。保留此前已验证依赖，未改变依赖版本。
+
+本机完整 check 通过：75 个测试文件、330 项通过、2 项按平台跳过，类型、语言与构建通过；4 项发布配置测试通过。新包通过包内容审计和实际解包程序验收，覆盖旧 LF 配置保留、版本 0.0.45、预加载隔离、后台服务、回环 SSH/SFTP 与原生辅助程序。实际包的传输回归通过列宽拖动/键盘/取消、停靠及刷新恢复、固定日期时分秒、任务控制、冲突和目录操作；共同菜单、显式编辑回传、真实 Windows 系统文件菜单及缓存删除后重新下载均通过。
+
+实际安装器启动检查读取 EXE 的 RT_MANIFEST，确认 asInvoker；不传 /currentuser 也保持非提权调用者的令牌，成功识别运行中的真实打包应用，取消后应用仍响应且隔离目标没有安装文件。包中没有 resources/elevate.exe。完整冷安装/升级/延后/卸载及拒绝 /allusers 的普通用户流程在前述真实 NSIS 隔离夹具中已通过；本轮没有将真实 Hornet 安装到用户注册目录，也未修改现有应用或用户连接。
+
+交付文件 `Hornet-Remote-Suite-0.0.45-windows-x64.exe`，大小 105093027 字节，SHA-256 `3d757b4128f110b994b76deb335768f8151fa2f21ccc183c1ffa2a5c20c8eb9d`；同目录生成 `.exe.sha256` 和 `build-info.json`，记录 Node 24.21.0、Electron 44.5.0、源码提交和验收结果。本次仅本地 Windows 包，不代表 macOS/Linux 的 0.0.45 安装包已生成，也未新增商业签名。
