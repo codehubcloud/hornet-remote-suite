@@ -14,7 +14,7 @@ try{
  if(process.platform==='linux'){
   const applications=join(data,'data','applications');await mkdir(applications,{recursive:true});await mkdir(join(data,'config'));
   env={...env,XDG_DATA_HOME:join(data,'data'),XDG_CONFIG_HOME:join(data,'config')};
-  const script=join(data,'viewer.cjs');await writeFile(script,'require("fs").writeFileSync(process.env.HORNET_ASSOCIATION_MARKER,process.argv[2]);');
+  const script=join(data,'viewer.cjs');await writeFile(script,'require("fs").writeFileSync(process.env.HORNET_ASSOCIATION_MARKER,process.argv[2]);console.log("Editor console output");setTimeout(()=>{},6000);');
   const quote=value=>'"'+value.replace(/[\\"`$]/g,'\\$&')+'"';
   await writeFile(join(applications,'hornet-fixture.desktop'),'[Desktop Entry]\nType=Application\nName=Hornet Association Fixture\nExec='+quote(process.execPath)+' '+quote(script)+' %f\nMimeType=text/plain;\n');
   await writeFile(join(data,'config','mimeapps.list'),'[Added Associations]\ntext/plain=hornet-fixture.desktop;\n');
@@ -42,7 +42,8 @@ try{
  for(const app of apps){assert.equal(typeof app.id,'string');assert.equal(typeof app.name,'string');assert.ok(app.name.length);}
  {
   const app=process.platform==='linux'?apps.find(app=>app.id==='hornet-fixture.desktop'):process.platform==='darwin'?apps.find(app=>app.id===macBundle):apps[0];assert.ok(app,'Private association missing: '+JSON.stringify({macBundle,apps}));
-  assert.equal(native('open',target,app.id).completed,true);
+  const started=Date.now();assert.equal(native('open',target,app.id).completed,true);
+  if(process.platform==='linux')assert.ok(Date.now()-started<5000,'Opening waited for the editor to exit');
   const deadline=Date.now()+15000;let opened;while(Date.now()<deadline){try{opened=await readFile(marker,'utf8');break;}catch{await new Promise(r=>setTimeout(r,100));}}
   assert.equal(await realpath(opened),await realpath(target));
  }
