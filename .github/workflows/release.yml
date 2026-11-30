@@ -146,6 +146,11 @@ jobs:
           HORNET_PACKAGED_EXECUTABLE: '${{ github.workspace }}/src/release/win-unpacked/Hornet Remote Suite.exe'
           HORNET_INSTALLER_EXECUTABLE: '${{ github.workspace }}/src/release/Hornet-Remote-Suite-${{ needs.verify.outputs.version }}-windows-x64.exe'
         run: npm run test:installer:startup
+      - name: Test real binary file menus and missing-cache recovery through the app
+        if: runner.os == 'Windows'
+        env:
+          HORNET_PACKAGED_EXECUTABLE: '${{ github.workspace }}/src/release/win-unpacked/Hornet Remote Suite.exe'
+        run: npm run test:system-file-menu-ui
       - name: Test upgrade from the legacy Windows database
         if: runner.os != 'Linux'
         env:
