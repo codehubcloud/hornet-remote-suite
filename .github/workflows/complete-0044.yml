@@ -42,7 +42,7 @@ jobs:
            if(process.env.ALLOW_PUBLIC_SOURCE_RELEASE!=='true')throw Error('Explicit release authorization required');
            const baseline='a9668acea7797a13ef35014566f8ec3e06d941cf',runId=46372516235;
            const changed=execFileSync('git',['diff','--name-only',baseline,'HEAD'],{encoding:'utf8'}).trim().split(/\r?\n/).filter(Boolean);
-           const allowed=new Set(['.github/workflows/complete-0044.yml','.github/workflows/release.yml','src/tools/installer-smoke.ps1','src/VALIDATION.md']);
+           const allowed=new Set(['.github/workflows/complete-0044.yml','.github/workflows/release.yml','src/tools/installer-smoke.ps1','src/build/installer.nsh','src/VALIDATION.md']);
            if(changed.some(path=>!allowed.has(path)))throw Error('Application or build inputs changed: '+changed.join(', '));
            const pkg=require('./src/package.json'),lock=require('./src/package-lock.json');
            if(pkg.version!=='0.0.44'||lock.version!==pkg.version||lock.packages[''].version!==pkg.version)throw Error('Unexpected release metadata');
@@ -55,8 +55,8 @@ jobs:
            const {artifacts}=await api('actions/runs/'+runId+'/artifacts?per_page=100');
            const names=artifacts.map(artifact=>artifact.name).sort(),expected=['installers-linux-arm64','installers-linux-x64','installers-mac-arm64','installers-mac-x64'].sort();
            if(JSON.stringify(names)!==JSON.stringify(expected)||artifacts.some(artifact=>artifact.expired||!artifact.size_in_bytes))throw Error('Expected four retained, fully validated native artifacts');
-           console.log('Application, dependency lock, runtime and packaging inputs exactly match '+baseline+'.');
-           console.log('Four native targets and all baseline verification passed. Only the installer test harness, failure diagnostics and this completion workflow changed.');
+           console.log('Application, dependency lock, runtime and macOS/Linux packaging inputs exactly match '+baseline+'.');
+           console.log('Four native targets and all baseline verification passed. Only Windows installer diagnostics, its test harness and this completion workflow changed.');
           })().catch(error=>{console.error(error);process.exitCode=1;});
           NODE
   build:

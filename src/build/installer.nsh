@@ -148,8 +148,17 @@
   FunctionEnd
 
   Function HornetFindRunning
-    nsExec::Exec /TIMEOUT=15000 `"$HornetPowerShell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\hornet-installer-processes.ps1" -Mode Detect`
+    nsExec::ExecToStack /TIMEOUT=15000 `"$HornetPowerShell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\hornet-installer-processes.ps1" -Mode Detect`
     Pop $R0
+    Pop $R1
+    ReadEnvStr $R2 "HORNET_INSTALLER_DIAGNOSTICS"
+    ${If} $R2 != ""
+      FileOpen $R3 "$R2" a
+      ${IfNot} ${Errors}
+        FileWrite $R3 "NSIS Detect result=$R0; PowerShell=$HornetPowerShell; output=$R1$\r$\n"
+        FileClose $R3
+      ${EndIf}
+    ${EndIf}
   FunctionEnd
 
   Function HornetCloseRunning
