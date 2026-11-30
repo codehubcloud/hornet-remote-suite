@@ -81,7 +81,8 @@
     "test:xshell-workspace:package": "node tools/xshell-workspace-smoke.mjs --packaged",
     "test:help": "node tools/help-smoke.mjs",
     "test:help:package": "node tools/help-smoke.mjs --packaged",
-    "test:file-transfers:package": "node tools/file-transfer-ui-smoke.mjs --packaged"
+    "test:file-transfers:package": "node tools/file-transfer-ui-smoke.mjs --packaged",
+    "test:connection-order": "node tools/connection-order-smoke.mjs"
   },
   "engines": {
     "node": ">=24 <25"

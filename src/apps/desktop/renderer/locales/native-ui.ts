@@ -1,6 +1,8 @@
 // Reviewed interface copy. Detailed protocol help falls back to the English catalog.
 // Columns: Japanese, Korean, German, French, Spanish. Keep user data out of this table.
 export const nativeUi:Record<string,readonly [string,string,string,string,string]>={
+"开始时间":["開始時刻","시작 시간","Startzeit","Heure de début","Hora de inicio"],
+"结束时间":["終了時刻","종료 시간","Endzeit","Heure de fin","Hora de fin"],
 "暂停传输":["転送を一時停止","전송 일시 중지","Übertragung pausieren","Suspendre le transfert","Pausar transferencia"],
 "继续传输":["転送を再開","전송 재개","Übertragung fortsetzen","Reprendre le transfert","Reanudar transferencia"],
 "终止传输":["転送を中止","전송 중단","Übertragung stoppen","Arrêter le transfert","Detener transferencia"],

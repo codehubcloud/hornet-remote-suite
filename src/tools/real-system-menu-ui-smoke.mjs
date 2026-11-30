@@ -1,5 +1,5 @@
 import { _electron as electron,expect } from '@playwright/test';
-import { mkdtemp,mkdir,rm,unlink } from 'node:fs/promises';
+import { mkdtemp,mkdir,rm,unlink,realpath } from 'node:fs/promises';
 import { join,resolve,relative,isAbsolute } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
@@ -23,7 +23,7 @@ try{
  const {execFileSync}=await import('node:child_process');
  let previousPid=0;
  for(let attempt=0;attempt<2;attempt++){
-  if(attempt){const path=await page.evaluate(async()=>(await window.hornet.task.list()).find(task=>task.direction==='download'&&task.name==='el2.bin').localPath),inside=relative(data,path);if(inside.startsWith('..')||isAbsolute(inside))throw new Error('Cache fixture outside temporary user data');await unlink(path);}
+  if(attempt){const path=await page.evaluate(async()=>(await window.hornet.task.list()).find(task=>task.direction==='download'&&task.name==='el2.bin').localPath),inside=relative(await realpath(data),await realpath(path));if(inside==='..'||inside.startsWith('..\\')||inside.startsWith('../')||isAbsolute(inside))throw new Error('Cache fixture outside temporary user data');await unlink(path);}
   await row.click({button:'right'});await expect.poll(()=>app.evaluate(()=>globalThis.__realMenu.pid)).toBeGreaterThan(0);await expect.poll(()=>app.evaluate(()=>globalThis.__realMenu.pid)).not.toBe(previousPid);
   const captured=await app.evaluate(()=>globalThis.__realMenu);if(!captured.pid)throw new Error('Native helper did not start');previousPid=captured.pid;
   try{execFileSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',resolve('tools/system-file-menu-smoke.ps1'),'-AttachProcessId',String(captured.pid)],{stdio:'inherit',windowsHide:true});}finally{console.log('Native response: '+JSON.stringify(await app.evaluate(()=>globalThis.__realMenu)));}

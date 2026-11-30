@@ -1,5 +1,7 @@
 // Traditional Chinese application copy; user data is never converted.
 export const traditionalChinese:Record<string,string> = {
+"开始时间":"開始時間",
+"结束时间":"結束時間",
 "暂停传输":"暫停傳輸",
 "继续传输":"繼續傳輸",
 "终止传输":"終止傳輸",

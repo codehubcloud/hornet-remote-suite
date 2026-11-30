@@ -131,9 +131,11 @@ jobs:
           if [[ "${{ runner.os }}" == "Linux" ]]; then
             xvfb-run -a npm run test:interface-zoom
             xvfb-run -a npm run test:external-editor
+            xvfb-run -a npm run test:connection-order
           else
             npm run test:interface-zoom
             npm run test:external-editor
+            npm run test:connection-order
           fi
       - name: Test actual Windows Shell file menu from the packaged helper
         if: runner.os == 'Windows'

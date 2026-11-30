@@ -333,3 +333,11 @@
 .conflict-confirm.modal-actions{margin-top:24px;gap:12px}.conflict-confirm button{min-width:90px}
 @media(max-width:480px){.conflict-operation{grid-template-columns:62px minmax(0,1fr)}.conflict-operation .checkbox{grid-column:2}.conflict-warning{gap:15px}.conflict-detail-body,.conflict-name,.conflict-rename{grid-template-columns:62px minmax(0,1fr)}}
 @media(max-width:900px){.file-workspace table{min-width:420px}.file-workspace .remote-file-pane th:nth-child(4){width:145px}.conflict-files{grid-template-columns:1fr}}
+
+.host.connection-drop-before{box-shadow:inset 0 3px var(--accent,#168cdb)}
+.host.connection-drop-after{box-shadow:inset 0 -3px var(--accent,#168cdb)}
+.host[draggable=true]{cursor:grab}
+.transfer-table th:nth-child(11),.transfer-table th:nth-child(12){width:165px}
+.transfer-table th:nth-child(13){width:95px}
+.transfer-timestamp,.compact-transfer-times{font-variant-numeric:tabular-nums}
+.transfer-table{min-width:1450px}

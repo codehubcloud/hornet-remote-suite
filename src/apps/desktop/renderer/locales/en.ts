@@ -1,5 +1,7 @@
 // Application copy only. Never translate user names, paths or terminal output.
 export const english:Record<string,string> = {
+"开始时间":"Start time",
+"结束时间":"End time",
 "暂停传输":"Pause transfer",
 "继续传输":"Resume transfer",
 "终止传输":"Stop transfer",

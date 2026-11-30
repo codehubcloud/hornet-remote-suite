@@ -3,6 +3,7 @@ import { t as tr } from './i18n';
 import { useEffect,useRef,useState,type MouseEvent,type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { Profile } from '../../../packages/contracts';
+import { connectionOrderKey,readConnectionOrder,orderedConnections,moveConnection } from './connection-order';
 
 export function groupPath(value:string){return value.split('/').map(s=>s.trim()).filter(Boolean).join('/')||'默认分组';}
 export function readGroups():string[]{try{const value=JSON.parse(localStorage.getItem('hornet.connection.groups')??'[]');return Array.isArray(value)?value.filter((v):v is string=>typeof v==='string'&&v.length<=128).map(groupPath):[];}catch{return [];}}
@@ -19,6 +20,10 @@ export function ConnectionTree({profiles,groups,query,pending,revealGroup,curren
  const [closed,setClosed]=useState<string[]>(()=>{try{const v=JSON.parse(localStorage.getItem('hornet.connection.closedGroups')??'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[];}catch{return [];}});
  const [menu,setMenu]=useState<{x:number;y:number;group:string|null;allowDelete:boolean;profile?:Profile}|null>(null);
  const [selected,setSelected]=useState('');
+ const [order,setOrder]=useState(readConnectionOrder),dragging=useRef<{id:string;group:string}|null>(null);
+ const [drop,setDrop]=useState<{id:string;after:boolean}|null>(null);
+ useEffect(()=>{const sync=(e:StorageEvent)=>{if(e.key===connectionOrderKey)setOrder(readConnectionOrder());};window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync);},[]);
+ function endDrag(){dragging.current=null;setDrop(null);}
  useEffect(()=>{if(currentProfileId)setSelected(currentProfileId);},[currentProfileId]);
  const menuRef=useRef<HTMLDivElement>(null),origin=useRef<HTMLElement|null>(null);
  const listRef=useRef<HTMLDivElement>(null);
@@ -52,7 +57,12 @@ export function ConnectionTree({profiles,groups,query,pending,revealGroup,curren
    <div className="group-heading"><button className="group-toggle" aria-label={tr("分组 ")+node.path} aria-expanded={open} title={node.path} onClick={()=>toggle(node.path)} onKeyDown={e=>{if(!term&&((e.key==='ArrowLeft'&&open)||(e.key==='ArrowRight'&&!open))){e.preventDefault();toggle(node.path);}}}><span>{open?'▾':'▸'}</span><span className="group-folder">▰</span><span className="group-name">{node.path==='默认分组'?tr('默认分组'):node.name}</span><small>{count(node)}</small></button><button title={tr("新建子分组")} aria-label={tr("在 ")+node.path+tr(" 下新建子分组")} onClick={()=>onGroup(node.path)}>⊞</button><button title={tr("新建子分组或连接")} aria-label={tr("在 ")+node.path+tr(" 下新建")} aria-haspopup="menu" aria-expanded={menu?.group===node.path} onClick={e=>{context(e,false);origin.current=e.currentTarget;}}>＋</button></div>
    {open&&<ul className="group-children">
     {[...node.groups.values()].sort((a,b)=>a.name.localeCompare(b.name)).filter(visible).map(render)}
-    {node.profiles.filter(matches).map(p=><li className={'host'+(selected===p.profileId?' selected':'')} key={p.profileId} tabIndex={0} aria-label={tr("会话 ")+p.name} title={p.name+' · '+p.host+':'+p.port+(p.protocol==='ftp'||p.session?.s3?tr(' · 双击打开文件'):tr(' · 双击打开终端'))} onClick={()=>setSelected(p.profileId)} onDoubleClick={e=>{if(!pending&&!(e.target as HTMLElement).closest('button'))onConnect(p,'terminal');}} onContextMenu={e=>profileContext(e,p)} onKeyDown={e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))profileContext(e,p);else if(e.target===e.currentTarget&&e.key==='Enter'&&!pending){e.preventDefault();onConnect(p,'terminal');}}}>
+    {orderedConnections(node.profiles,order[node.path]).filter(matches).map(p=><li className={'host'+(selected===p.profileId?' selected':'')+(drop?.id===p.profileId?(drop.after?' connection-drop-after':' connection-drop-before'):'')} key={p.profileId} data-profile-id={p.profileId} tabIndex={0} draggable
+     onDragStart={e=>{if((e.target as HTMLElement).closest('button')){e.preventDefault();return;}setMenu(null);dragging.current={id:p.profileId,group:node.path};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-hornet-connection',p.profileId);}}
+     onDragEnd={endDrag} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setDrop(null);}}
+     onDragOver={e=>{if(dragging.current?.group!==node.path)return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';const rect=e.currentTarget.getBoundingClientRect();setDrop({id:p.profileId,after:e.clientY>rect.top+rect.height/2});const list=listRef.current;if(list){const bounds=list.getBoundingClientRect();if(e.clientY<bounds.top+32)list.scrollTop-=16;else if(e.clientY>bounds.bottom-32)list.scrollTop+=16;}}}
+     onDrop={e=>{const source=dragging.current;if(source?.group!==node.path)return;e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect(),ids=moveConnection(orderedConnections(node.profiles,order[node.path]).map(item=>item.profileId),source.id,p.profileId,e.clientY>rect.top+rect.height/2);const next={...readConnectionOrder(),[node.path]:ids};try{localStorage.setItem(connectionOrderKey,JSON.stringify(next));}catch{}setOrder(next);endDrag();}}
+     aria-label={tr("会话 ")+p.name} title={p.name+' · '+p.host+':'+p.port+(p.protocol==='ftp'||p.session?.s3?tr(' · 双击打开文件'):tr(' · 双击打开终端'))} onClick={()=>setSelected(p.profileId)} onDoubleClick={e=>{if(!pending&&!(e.target as HTMLElement).closest('button'))onConnect(p,'terminal');}} onContextMenu={e=>profileContext(e,p)} onKeyDown={e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))profileContext(e,p);else if(e.target===e.currentTarget&&e.key==='Enter'&&!pending){e.preventDefault();onConnect(p,'terminal');}}}>
      <div className="host-top"><SystemIcon profile={p}/><div><strong>{p.name}</strong><small>{p.protocol==='telnet'?'Telnet · ':p.protocol==='local'?'LOCAL · ':p.protocol==='serial'?'SERIAL · ':p.username+'@'}{p.host}:{p.port}</small></div><button title={tr("会话操作")} aria-label={tr("操作 ")+p.name} onClick={e=>profileContext(e,p)}>⋯</button></div>
     </li>)}
     {!term&&!node.groups.size&&!node.profiles.length&&<li className="group-empty">{tr("暂无连接，点击 ＋ 添加")}</li>}
