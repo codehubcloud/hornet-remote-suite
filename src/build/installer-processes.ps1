@@ -18,7 +18,7 @@ try {
         if ($root) { [void]$roots.Add([IO.Path]::GetFullPath($root).TrimEnd('\')) }
     }
     # Query only the two executable names we need. Enumerating every process
-    # can exceed NSIS's bounded 15-second probe on busy Windows runners and
+    # can exceed NSIS's bounded startup probe on busy Windows runners and
     # incorrectly present the installer error/retry dialog on a cold install.
     $appExecutable = $env:HORNET_INSTALL_EXECUTABLE.Replace("'", "''")
     $processes = @(Get-CimInstance -ClassName Win32_Process -Filter "Name = '$appExecutable' OR Name = 'NativeHost.exe'" -ErrorAction Stop)

@@ -12,6 +12,11 @@
     StrCpy $HornetWasRunning "0"
     StrCpy $HornetDidStart "0"
     StrCpy $HornetPowerShell "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+    ; NSIS is 32-bit. Use the native host when available so a 64-bit install
+    ; does not cold-start the separate WOW64 PowerShell/CIM runtime.
+    ${If} ${FileExists} "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+      StrCpy $HornetPowerShell "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    ${EndIf}
     ${StdUtils.TestParameter} $R0 "hornet-restart-after-install"
     ${If} $R0 == "true"
       StrCpy $HornetWasRunning "1"
@@ -148,11 +153,14 @@
   FunctionEnd
 
   Function HornetFindRunning
-    nsExec::ExecToStack /TIMEOUT=15000 `"$HornetPowerShell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\hornet-installer-processes.ps1" -Mode Detect`
+    ; Allow bounded cold runtime/CIM startup on busy machines. A timeout or
+    ; detection error still refuses installation and offers Retry/Cancel.
+    nsExec::ExecToStack /TIMEOUT=45000 `"$HornetPowerShell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\hornet-installer-processes.ps1" -Mode Detect`
     Pop $R0
     Pop $R1
     ReadEnvStr $R2 "HORNET_INSTALLER_DIAGNOSTICS"
     ${If} $R2 != ""
+      ClearErrors
       FileOpen $R3 "$R2" a
       ${IfNot} ${Errors}
         FileWrite $R3 "NSIS Detect result=$R0; PowerShell=$HornetPowerShell; output=$R1$\r$\n"
