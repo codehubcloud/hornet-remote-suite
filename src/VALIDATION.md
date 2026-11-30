@@ -1149,3 +1149,18 @@ attempt 1 的 Windows 程序启动、SSH/SFTP 和原生组件通过，但安装�
 此前五平台任务 46372516235 的 verify、两个 macOS 和两个 Linux 目标全部通过，Windows 安装器检测超时，未发布。补全诊断确认云端显示进程检测错误框；Windows 安装器改用 Sysnative 下的原生 PowerShell，并把有界启动检测由 15 秒调整为 45 秒，保留失败拒绝覆盖与 Retry/Cancel。本机真实安装器完整回归通过，任务 46381362567 也通过安装器启动确认；随后二进制文件菜单回归被测试自身的 Windows 8.3 短路径与规范路径比较阻止，现改为双方 realpath 后校验，仍严格限制只能删除隔离测试用户目录中的文件。
 
 新增连接排序改变应用载荷，因此不复用上述四个平台产物，改为从本次完整提交重新运行标准五平台发布。此条为准备记录，不能视为已公开 0.0.44。
+
+### 2026-11-30：0.0.44 已公开并完成附件核对
+
+最终安装包全部来自提交 `03791778c96a313203314a5fba617b06f05d68ae`，分支 `release/0.0.44`。[标准发布任务 46384003085](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/46384003085) 的 verify、Windows x64、macOS x64/ARM64、Linux x64/ARM64 与 publish 全部一次通过，未复用早先提交的四平台产物。完整检查为 74 个测试文件、328 项通过、2 项按平台跳过，另有 4 项发布脚本测试及完整真实传输、会话与安装器验收。五个目标实际打包程序均通过连接鼠标排序、刷新及重启保存、缩放、文件编辑回传和新增传输日期时分秒检查；Windows 额外通过真实系统菜单和缓存删除后重新下载弹出菜单、安装器确认框及取消保护。日期时间按系统本地时区和界面语言显示，保留耗时、速度与预计剩余时间。
+
+[公开 v0.0.44](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.44) 已确认为 stable/latest，七个安装包、SHA256SUMS 和八语 release-notes.json 共九个非空附件。七个安装包清单摘要与 GitHub 附件摘要全部一致；下载的清单和说明附件自身摘要一致，八语内容与本次源码逐项一致，英文公开正文一致。旧 v0.0.43 附件名称、大小和摘要与发布前快照保持一致。下载仓 README 已以 `df5e1fa95a0ab735ffa7782725223bcb4e921c67` 更新至 0.0.44。
+
+从公开发布页下载 Windows x64 安装包和 Linux x86_64 AppImage 到 `src/release/0.0.44/`，分别确认 MZ 和 ELF64 x86-64 / AppImage type 2，实际内容摘要与公开清单一致，同时保存 .sha256：
+
+| 安装包 | 大小（字节） | SHA-256 |
+| --- | ---: | --- |
+| Hornet-Remote-Suite-0.0.44-windows-x64.exe | 105595840 | 242e4b2fc4c1cce6018ea3391d8ff0a10534e2c99634b5ca65c8b06a787b23cb |
+| Hornet-Remote-Suite-0.0.44-linux-x86_64.AppImage | 132884847 | f0f81be5a571c866121cc89ed9427b51abc295acf7db70996c9b2ba71e600a96 |
+
+元数据、成功运行记录、摘要核对和此前失败诊断保存在忽略目录 `src/.cache/release-0044/`。测试使用隔离用户目录和回环 SSH/SFTP 服务；未连接用户真实远端主机。Windows 系统菜单操作本地缓存副本，编辑后仍须显式上传；Linux/macOS 当前定位本地副本。各平台测试不等同于所有发行版或真实外部主机的人工验收，未新增商业签名或 Apple 公证。
