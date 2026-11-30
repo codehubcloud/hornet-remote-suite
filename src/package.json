@@ -46,6 +46,7 @@
     "test:file-sync": "node tools/file-sync-smoke.mjs",
     "test:external-editor": "node tools/external-editor-smoke.mjs",
     "test:system-file-menu": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/system-file-menu-smoke.ps1",
+    "test:system-file-menu-ui": "node tools/real-system-menu-ui-smoke.mjs",
     "test:interface-zoom": "node tools/interface-zoom-smoke.mjs",
     "test:file-drag": "node tools/file-drag-smoke.mjs",
     "test:file-transfers": "node tools/file-transfer-ui-smoke.mjs",

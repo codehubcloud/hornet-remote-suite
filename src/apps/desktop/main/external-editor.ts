@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir,realpath } from 'node:fs/promises';
+import { mkdir,realpath,lstat } from 'node:fs/promises';
 import { join,posix } from 'node:path';
 import { treeName } from '../../../services/file/tree';
 import type { TaskSnapshot } from '../../../packages/contracts';
@@ -12,9 +12,13 @@ export class ExternalEditor {
  async open(owner:number,connectionId:string,remotePath:string){
   const editor=await this.choose(owner);if(!editor||!this.alive(owner))return null;
   const cached=[...this.sessions].find(([,session])=>session.owner===owner&&session.connectionId===connectionId&&session.remotePath===remotePath);
-  if(cached){await this.launch(editor,cached[1].localPath);return {id:cached[0],localPath:cached[1].localPath};}
+  if(cached){
+   let missing=false;try{const info=await lstat(cached[1].localPath);if(!info.isFile()||info.isSymbolicLink())throw new Error('Local edit copy is no longer a regular file.');}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')missing=true;else throw error;}
+   if(!missing){await this.launch(editor,cached[1].localPath);return {id:cached[0],localPath:cached[1].localPath};}
+   await this.close(owner,cached[0]);
+  }
   const name=posix.basename(remotePath);treeName(name,process.platform==='win32');
-  const id=randomUUID(),directory=join(this.directory,id);
+  const id=cached?.[0]??randomUUID(),directory=join(this.directory,id);
   await mkdir(directory,{recursive:true,mode:0o700});
   const parent=await realpath(directory),localPath=join(parent,name);
   const lease=await this.backend.call<{connectionId:string;leaseId:string}>('connection.retain',{connectionId});

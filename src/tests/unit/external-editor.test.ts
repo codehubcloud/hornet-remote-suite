@@ -30,6 +30,22 @@ it('downloads files above the internal editor limit, launches the chosen editor,
   expect(await readFile(session.localPath,'utf8')).toBe('edited');
  }finally{await rm(root,{recursive:true,force:true});}
 });
+it('downloads a missing cached copy again without changing the edit session id',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'hornet-missing-edit-')),grants=new PathGrants(),launch=vi.fn();let downloads=0,releases=0;
+ const backend={async call<T>(method:string,_payload?:unknown,context?:TransferContext):Promise<T>{
+  if(method==='connection.retain')return {leaseId:'lease-'+downloads} as T;
+  if(method==='connection.release'){releases++;return undefined as T;}
+  downloads++;await writeFile(context!.localPath,'remote copy');return {taskId:'download-'+downloads,state:'succeeded'} as T;
+ }};
+ const editor=new ExternalEditor(root,backend,grants,new Map(),async()=> 'system',launch);
+ try{
+  const first=(await editor.open(1,'connection','/el2.bin'))!;await writeFile(first.localPath,'unsaved local edit');
+  expect(await editor.open(1,'connection','/el2.bin')).toEqual(first);expect(downloads).toBe(1);expect(await readFile(first.localPath,'utf8')).toBe('unsaved local edit');
+  await rm(first.localPath);const second=(await editor.open(1,'connection','/el2.bin'))!;
+  expect(second).toEqual(first);expect(downloads).toBe(2);expect(releases).toBe(1);expect(await readFile(second.localPath,'utf8')).toBe('remote copy');expect(launch).toHaveBeenCalledTimes(3);
+  await editor.closeOwner(1);expect(releases).toBe(2);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
 it('does not download on picker cancellation and releases connections on download or launch failure',async()=>{
  const root=await mkdtemp(join(tmpdir(),'hornet-external-fail-')),grants=new PathGrants(),launch=vi.fn(),release=vi.fn();
  const call=vi.fn(async<T>(method:string):Promise<T>=>{if(method==='connection.retain')return {leaseId:'lease'} as T;if(method==='connection.release'){release();return undefined as T;}return {taskId:'task',state:'failed',error:'download failed'} as T;});
