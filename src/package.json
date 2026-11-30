@@ -1,6 +1,6 @@
 {
   "name": "hornet-remote-suite",
-  "version": "0.0.43",
+  "version": "0.0.44",
   "private": true,
   "description": "Unified remote workstation",
   "main": "dist/main.cjs",
@@ -44,6 +44,9 @@
     "test:session-advanced": "node tools/session-advanced-smoke.mjs",
     "test:terminal-automation": "node tools/terminal-automation-smoke.mjs",
     "test:file-sync": "node tools/file-sync-smoke.mjs",
+    "test:external-editor": "node tools/external-editor-smoke.mjs",
+    "test:system-file-menu": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/system-file-menu-smoke.ps1",
+    "test:interface-zoom": "node tools/interface-zoom-smoke.mjs",
     "test:file-drag": "node tools/file-drag-smoke.mjs",
     "test:file-transfers": "node tools/file-transfer-ui-smoke.mjs",
     "build:release": "node tools/build.mjs --release",

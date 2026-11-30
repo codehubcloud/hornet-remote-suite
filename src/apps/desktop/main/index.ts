@@ -1,3 +1,7 @@
+import { ExternalEditor } from './external-editor';
+import { systemFileMenu } from './system-file-menu';
+import { InterfaceZoom,zoomShortcut } from './interface-zoom';
+import { terminalLogFilename } from '../../../packages/core/log-filename';
 import { FileDrags } from './file-drag';
 import { FileTransfers } from './file-transfers';
 import { transferRequestSchema,conflictActionSchema } from '../../../packages/contracts/file-transfer';
@@ -38,10 +42,12 @@ let fullscreen:FullscreenController;
 const workbenches=new Set<BrowserWindow>(),controllers=new Map<number,FullscreenController>(),initialWindows=new Map<number,unknown>();
 const challengeWindows=new Map<string,number>();
 let createWorkbench:(initial?:unknown)=>Promise<BrowserWindow>;
+let interfaceZoom:InterfaceZoom;
 let identities:IdentityStore;
 let credentialEncryption:CredentialEncryption;
 let schedules:TransferSchedules;
 let fileDrags:FileDrags;
+let externalEditor:ExternalEditor;
 const taskCache=new Map<string,TaskSnapshot>();
 const grants=new PathGrants();
 const localFiles=new LocalFiles(grants);
@@ -70,6 +76,7 @@ function authorize(event:IpcMainInvokeEvent|IpcMainEvent){
 function responseError(e:unknown,requestId='local'){return {ok:false,requestId,error:e instanceof z.ZodError?{code:'IPC002',message:'请求参数无效。',retryable:false}:safeError(e)};}
 async function setupIpc(){
   const fileTransfers=new FileTransfers(grants,backend);
+  externalEditor=new ExternalEditor(join(app.getPath('userData'),'external-edits'),backend,grants,taskCache,async()=> 'system',async(_editor,file)=>systemFileMenu(file),owner=>[...workbenches].some(target=>!target.isDestroyed()&&target.webContents.id===owner));
   fileDrags=new FileDrags(join(app.getPath('temp'),'hornet-remote-suite'),backend,taskCache,sender=>[...workbenches].some(window=>!window.isDestroyed()&&window.webContents.id===sender));
   ipcMain.on('hornet:file-drag',(event,raw:unknown)=>{try{authorize(event);const paths=fileDrags.paths(event.sender.id,z.string().uuid().parse(raw));event.sender.startDrag({file:paths[0],files:paths,icon:nativeImage.createFromPath(join(__dirname,'icon.png'))});}catch(error){if(!event.sender.isDestroyed())event.sender.send('hornet:event',{type:'service.error',message:safeError(error).message});}});
   const treeTransfers=new TreeTransfers(localFiles,grants,backend);
@@ -162,7 +169,7 @@ async function setupIpc(){
         case 'windowChrome.colors':{
           const color=z.string().regex(/^#[0-9a-f]{6}$/i);
           const colors=z.object({color,symbolColor:color}).strict().parse(m.payload);
-          if(process.platform!=='darwin')window?.setTitleBarOverlay({...colors,height:36});
+          if(process.platform!=='darwin')window?.setTitleBarOverlay({...colors,height:Math.round(36*Math.pow(1.2,interfaceZoom.level))});
           data=null;break;
         }
         case 'terminalLogs.openRecording':{
@@ -174,9 +181,9 @@ async function setupIpc(){
         case 'terminalLogs.list':data=logs.list('local-user');break;
         case 'terminalLogs.stop':data=await logs.stop('local-user',z.object({id:z.string().uuid()}).strict().parse(m.payload).id);break;
         case 'terminalLogs.start':{
-          const p=z.object({terminalId:z.string().uuid(),format:z.enum(['text','raw','recording'])}).strict().parse(m.payload);
+          const p=z.object({terminalId:z.string().uuid(),format:z.enum(['text','raw','recording']),title:z.string().max(255).optional()}).strict().parse(m.payload);
           await backend.call('terminal.inspect',{terminalId:p.terminalId});
-          const selected=await dialog.showSaveDialog(window!,{title:p.format==='recording'?'开始会话录制（包含终端输出）':p.format==='text'?'开始持续文本日志（可能包含敏感输出）':'开始原始终端日志（包含控制序列）',defaultPath:'hornet-terminal-'+new Date().toISOString().replace(/[:.]/g,'-')+(p.format==='recording'?'.hrec':'.log'),filters:[{name:'终端日志',extensions:[p.format==='recording'?'hrec':'log']}]});
+          const selected=await dialog.showSaveDialog(window!,{title:p.format==='recording'?'开始会话录制（包含终端输出）':p.format==='text'?'开始持续文本日志（可能包含敏感输出）':'开始原始终端日志（包含控制序列）',defaultPath:terminalLogFilename(p.title??'terminal',p.format),filters:[{name:'终端日志',extensions:[p.format==='recording'?'hrec':'log']}]});
           data=null;if(!selected.canceled&&selected.filePath){
             await backend.call('terminal.inspect',{terminalId:p.terminalId});
             const recording=await logs.start('local-user',p.terminalId,selected.filePath,p.format,terminalSizes.get(p.terminalId)?.cols,terminalSizes.get(p.terminalId)?.rows);
@@ -228,6 +235,9 @@ async function setupIpc(){
           const selected=await dialog.showSaveDialog(window!,{title:'导出终端文本',defaultPath:'hornet-'+name+'.txt',filters:[{name:'UTF-8 文本',extensions:['txt']}]});
           data=false;if(!selected.canceled&&selected.filePath){await writeFile(selected.filePath,p.text,{encoding:'utf8',mode:0o600});data=true;}break;
         }
+        case 'file.openExternal':{const p=z.object({connectionId:z.string().uuid(),path:z.string().min(1).max(4096)}).strict().parse(m.payload);data=await externalEditor.open(event.sender.id,p.connectionId,p.path);break;}
+        case 'file.externalUpload':{const p=z.object({id:z.string().uuid()}).strict().parse(m.payload);data=await externalEditor.upload(event.sender.id,p.id);break;}
+        case 'file.externalClose':{const p=z.object({id:z.string().uuid()}).strict().parse(m.payload);await externalEditor.close(event.sender.id,p.id);data=null;break;}
         case 'file.choose':{
           const p=z.object({direction:z.enum(['upload','download']),name:z.string().max(255).optional(),allowExisting:z.boolean().optional()}).strict().parse(m.payload);
           const result=p.direction==='upload'?await dialog.showOpenDialog(window!,{properties:['openFile']}):await dialog.showSaveDialog(window!,{defaultPath:basename(p.name??'download')});
@@ -277,6 +287,9 @@ async function bootstrap(){
   };
   app.on('second-instance',showWindow);
   await app.whenReady();
+  interfaceZoom=new InterfaceZoom(join(app.getPath('userData'),'ui-zoom.json'),level=>{
+    for(const target of workbenches){if(target.isDestroyed())continue;target.webContents.setZoomLevel(level);if(process.platform!=='darwin')target.setTitleBarOverlay({height:Math.round(36*Math.pow(1.2,level))});}
+  });
   app.dock?.setIcon(join(__dirname,'icon.png'));
   const assets=resolve(__dirname,'renderer');
   protocol.handle('app',request=>{
@@ -300,7 +313,7 @@ async function bootstrap(){
   if(workbenches.size>=8)throw new AppError('FILE_LIMIT','最多打开 8 个工作窗口。');
   const window=new BrowserWindow({title:'Hornet Remote Suite',titleBarStyle:'hidden',...(process.platform==='darwin'?{trafficLightPosition:{x:12,y:11}}:{titleBarOverlay:{color:'#f0f0f0',symbolColor:'#20252b',height:36}}),icon:join(__dirname,process.platform==='win32'?'icon.ico':'icon.png'),width:1440,height:900,minWidth:1024,minHeight:720,backgroundColor:'#0c1220',show:process.env.HORNET_SMOKE!=='1',webPreferences:{preload:join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   workbenches.add(window);initialWindows.set(window.id,initial);const webContentsId=window.webContents.id;
-  window.on('closed',()=>{for(const [profileId,id]of challengeWindows)if(id===webContentsId)challengeWindows.delete(profileId);workbenches.delete(window);controllers.delete(window.id);initialWindows.delete(window.id);});
+  window.on('closed',()=>{for(const [profileId,id]of challengeWindows)if(id===webContentsId)challengeWindows.delete(profileId);workbenches.delete(window);controllers.delete(window.id);initialWindows.delete(window.id);void externalEditor.closeOwner(webContentsId);});
   const chromeWindow=window;
   chromeWindow.on('system-context-menu',(event,point)=>{
     const dip=screen.screenToDipPoint(point),bounds=chromeWindow.getContentBounds(),x=dip.x-bounds.x,y=dip.y-bounds.y;
@@ -313,6 +326,14 @@ async function bootstrap(){
   const fullscreenChanged=(value:boolean)=>{window.webContents.send('hornet:fullscreen',value);setImmediate(()=>fullscreen.completed());};
   window.on('enter-full-screen',()=>fullscreenChanged(true));window.on('leave-full-screen',()=>fullscreenChanged(false));
   window.removeMenu();window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  window.webContents.on('before-input-event',(event,input)=>{
+    const action=zoomShortcut(input);if(!action)return;
+    event.preventDefault();interfaceZoom.change(action);
+  });
+  window.webContents.on('did-finish-load',()=>{
+    window.webContents.setZoomLevel(interfaceZoom.level);
+    if(process.platform!=='darwin')window.setTitleBarOverlay({height:Math.round(36*Math.pow(1.2,interfaceZoom.level))});
+  });
   window.webContents.on('will-navigate',event=>event.preventDefault());
   window.webContents.session.setPermissionRequestHandler((_webContents,_permission,callback)=>callback(false));
   const exit=new ExitController(async()=>{

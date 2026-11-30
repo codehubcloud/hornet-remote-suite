@@ -55,7 +55,7 @@ try{
  await page.screenshot({path:'test-results/file-workspace.png'});
  if(server.authCount!==1)throw new Error('File transfers did not reuse SSH authentication');
  await page.locator('.tabs').getByRole('button',{name:'关闭 Suite fixture',exact:true}).first().click();await page.locator('.tabs').getByRole('button',{name:'关闭 Suite fixture',exact:true}).click();
- await page.getByRole('button',{name:'◈ 工作台',exact:true}).click();
+ await page.getByRole('button',{name:'◈ 欢迎',exact:true}).click();
  await page.getByRole('region',{name:'快速开始',exact:true}).getByRole('button',{name:'打印中心',exact:false}).click();
  const print=page.getByRole('region',{name:'LPD 打印中心',exact:true});
  await menu('文件','新建队列');

@@ -9,7 +9,7 @@ export const treeRequestSchema=z.object({
  remotePath:z.string().min(1).max(4096).refine(v=>!v.includes('\0')),
  direction:z.enum(['upload','download','bidirectional']),policy:syncPolicySchema.optional(),
  // Omitted means compare the contents of both current directories.
- names:z.array(z.string().min(1).max(255)).min(1).max(5000).optional(),
+ names:z.array(z.string().min(1).max(255)).min(1).optional(),
 }).strict();
 export type TreeRequest=z.infer<typeof treeRequestSchema>;
 export interface TreeAction { path:string; sourcePath?:string; direction?:'upload'|'download'; kind:TreeEntry['kind']; size:number; action:'copy'|'replace'|'mkdir'|'conflict'|'skip'; reason?:string }

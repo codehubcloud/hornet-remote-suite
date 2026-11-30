@@ -78,13 +78,13 @@ try{
  await follow.click();await expect(follow).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('.terminal-file-view:visible').getByLabel('远端路径',{exact:true})).toHaveValue('/tmp');
  await tab(second).locator('button').first().click();await expect(page.locator('.terminal-file-view:visible').getByLabel('远端路径',{exact:true})).toHaveValue('/');
- await first.getByRole('button',{name:'隐藏文件栏',exact:true}).click();await expect(page.locator('.terminal-files')).toBeHidden();await expect(first.getByRole('button',{name:'◈ 工作台',exact:true})).toBeVisible();await expect(page.locator('.sidebar').getByRole('button',{name:'◈ 工作台',exact:true})).toHaveCount(0);await expect(page.locator('.tabs [data-tab-view-id]')).toHaveCount(2);await checkIdentity();
+ await first.getByRole('button',{name:'隐藏文件栏',exact:true}).click();await expect(page.locator('.terminal-files')).toBeHidden();await expect(first.getByRole('button',{name:'◈ 欢迎',exact:true})).toBeVisible();await expect(page.locator('.sidebar').getByRole('button',{name:'◈ 欢迎',exact:true})).toHaveCount(0);await expect(page.locator('.tabs [data-tab-view-id]')).toHaveCount(2);await checkIdentity();
  await first.getByRole('button',{name:'显示文件栏',exact:true}).click();await expect(page.locator('.terminal-files>.tabs')).toBeVisible();
  await titleMenu(tab(second),'水平分割');await checkPaneHeader(first);await checkPaneHeader(second);const top=await first.boundingBox(),bottom=await second.boundingBox();expect(bottom.y).toBeGreaterThanOrEqual(top.y+top.height-1);await checkIdentity();
  const divider=page.getByRole('separator',{name:'调整终端分屏',exact:true});await divider.focus();await page.keyboard.press('ArrowDown');await expect(divider).toHaveAttribute('aria-valuenow','55');await checkIdentity();
  await page.screenshot({path:'test-results/terminal-tab-groups.png'});
  // Leaving the terminal workspace and returning must retain both pane tabs.
- await page.getByRole('button',{name:'◈ 工作台',exact:true}).click();await expect(page.locator('.workspace>.tabs')).toBeVisible();await page.locator('.workspace>.tabs [data-tab-view-id]').last().locator('button').first().click();await expect(second.locator('.tabs')).toBeVisible();await checkIdentity();
+ await page.getByRole('button',{name:'◈ 欢迎',exact:true}).click();await expect(page.locator('.workspace>.tabs')).toBeVisible();await page.locator('.workspace>.tabs [data-tab-view-id]').last().locator('button').first().click();await expect(second.locator('.tabs')).toBeVisible();await checkIdentity();
  await wheel(second,-120);await expect(font(second)).toHaveCSS('font-size','15px');
  await titleMenu(tab(second),'取消分屏');await expect(page.locator('.workspace>.tabs')).toBeVisible();await expect(page.locator('.terminal-cell>.tabs')).toHaveCount(0);await expect(font(second)).toHaveCSS('font-size','15px');await checkIdentity();
  await appMenu('窗口','垂直分割');await expect(page.locator('.terminal-cell>.tabs')).toHaveCount(2);await expect(font(second)).toHaveCSS('font-size','15px');await expect(font(first)).toHaveCSS('font-size','14px');await checkIdentity();

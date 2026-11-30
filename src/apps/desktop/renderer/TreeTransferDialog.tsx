@@ -1,8 +1,11 @@
 import { t as tr } from './i18n';
+import { useState } from 'react';
 import type { TreePreview,SyncPolicy } from '../../../packages/contracts/file-tree';
 import { formatBytes } from './FileView';
 
 export function TreeTransferDialog({preview,busy,execute,close,recompare}:{preview:TreePreview;busy:boolean;execute:()=>void;close:()=>void;recompare:(policy:SyncPolicy)=>void}){
+ const [position,setPosition]=useState({planId:preview.planId,page:0});
+ const pages=Math.max(1,Math.ceil(preview.actions.length/200)),page=position.planId===preview.planId?Math.min(position.page,pages-1):0;
  const labels={copy:tr("传输文件"),replace:tr('覆盖文件'),mkdir:tr("创建目录"),conflict:tr("跳过冲突"),skip:tr('保留不变')};
  return <div className="modal-backdrop"><section className="modal tree-transfer-dialog" role="dialog" aria-modal="true" aria-label={tr("目录传输预览")}>
   <h2>{preview.direction==='bidirectional'?tr('双向同步'):preview.direction==='upload'?tr("本地 → 远端"):tr("远端 → 本地")}{tr("· 目录传输预览")}</h2>
@@ -12,8 +15,9 @@ export function TreeTransferDialog({preview,busy,execute,close,recompare}:{previ
   <p>{tr('不删除独有文件。非跳过策略会校验同名文件内容；较新优先在内容不同且时间相差不超过 2 秒时保留冲突。链接和类型冲突不自动处理。')}</p>
   <p className="muted">{tr('切换策略会重新比较。执行只提交任务，传输结果和暂停、取消在任务中心查看。远端覆盖需要 OpenSSH 原子重命名支持。')}</p>
   <div className="table-scroll"><table><thead><tr><th>{tr("相对路径")}</th><th>{tr('方向')}</th><th>{tr("操作")}</th><th>{tr("大小 / 原因")}</th></tr></thead><tbody>
-   {preview.actions.map(action=><tr key={action.path+':'+(action.direction??'')}><td className="mono">{action.sourcePath? action.sourcePath+' → ':''}{action.path}</td><td>{action.direction==='upload'?tr('本地 → 远端'):action.direction==='download'?tr('远端 → 本地'):'—'}</td><td>{tr(labels[action.action])}</td><td>{action.reason?tr(action.reason):(action.kind==='file'?formatBytes(action.size):'—')}</td></tr>)}
+   {preview.actions.slice(page*200,(page+1)*200).map(action=><tr key={action.path+':'+(action.direction??'')}><td className="mono">{action.sourcePath? action.sourcePath+' → ':''}{action.path}</td><td>{action.direction==='upload'?tr('本地 → 远端'):action.direction==='download'?tr('远端 → 本地'):'—'}</td><td>{tr(labels[action.action])}</td><td>{action.reason?tr(action.reason):(action.kind==='file'?formatBytes(action.size):'—')}</td></tr>)}
   </tbody></table>{!preview.actions.length&&<p className="empty">{tr("源目录为空，没有需要传输的条目。")}</p>}</div>
+  {pages>1&&<div className="modal-actions"><button disabled={page===0} onClick={()=>setPosition({planId:preview.planId,page:page-1})}>{tr('上一个')}</button><span>{page+1} / {pages}</span><button disabled={page===pages-1} onClick={()=>setPosition({planId:preview.planId,page:page+1})}>{tr('下一个')}</button></div>}
   <div className="modal-actions"><button disabled={busy} onClick={close}>{tr("关闭预览")}</button><button className="primary" disabled={busy||(!preview.files&&!preview.directories)} onClick={execute}>{busy?tr("正在处理…"):preview.direction==='bidirectional'||preview.policy&&preview.policy!=='skip'?tr('执行同步'):tr("执行补齐传输")}</button></div>
  </section></div>;
 }

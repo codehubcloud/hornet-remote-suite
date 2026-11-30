@@ -8,7 +8,7 @@ on:
       version:
         description: 'Version matching src/package.json, without v'
         required: true
-        default: '0.0.43'
+        default: '0.0.44'
       allow_public_source_release:
         description: 'Explicitly authorize publishing from this public source repository for this run'
         type: boolean
@@ -124,6 +124,22 @@ jobs:
       - name: Test both file panes and context actions on Linux
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:file-transfers:package
+      - name: Test interface zoom and system file actions in packaged applications
+        env:
+          HORNET_PACKAGED_EXECUTABLE: ${{ matrix.platform == 'win' && format('{0}/src/release/win-unpacked/Hornet Remote Suite.exe', github.workspace) || matrix.platform == 'mac' && matrix.arch == 'arm64' && format('{0}/src/release/mac-arm64/Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite', github.workspace) || matrix.platform == 'mac' && format('{0}/src/release/mac/Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite', github.workspace) || matrix.arch == 'arm64' && format('{0}/src/release/linux-arm64-unpacked/hornet-remote-suite', github.workspace) || format('{0}/src/release/linux-unpacked/hornet-remote-suite', github.workspace) }}
+        run: |
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            xvfb-run -a npm run test:interface-zoom
+            xvfb-run -a npm run test:external-editor
+          else
+            npm run test:interface-zoom
+            npm run test:external-editor
+          fi
+      - name: Test actual Windows Shell file menu from the packaged helper
+        if: runner.os == 'Windows'
+        env:
+          HORNET_NATIVE_HOST_EXECUTABLE: '${{ github.workspace }}/src/release/win-unpacked/resources/app.asar.unpacked/dist/NativeHost.exe'
+        run: npm run test:system-file-menu
       - name: Test Windows installer startup confirmation with the packaged app
         if: runner.os == 'Windows'
         env:

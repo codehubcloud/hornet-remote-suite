@@ -1,5 +1,10 @@
 // Traditional Chinese application copy; user data is never converted.
 export const traditionalChinese:Record<string,string> = {
+"欢迎":"歡迎",
+"◈ 欢迎":"◈ 歡迎",
+"用本地编辑器打开":"用本機編輯器開啟",
+"上传编辑内容":"上傳編輯內容",
+"结束编辑":"結束編輯",
   "多行粘贴": "多行貼上",
   "目标终端：{name}": "目標終端：{name}",
   "编辑后确认粘贴。换行可能执行命令。": "編輯後確認貼上。換行可能執行命令。",

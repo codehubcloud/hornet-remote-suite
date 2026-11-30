@@ -266,7 +266,7 @@ try{
  await page.locator('.tabs').getByRole('button',{name:'关闭 主终端',exact:true}).click();
  await page.locator('.filebar').getByRole('button',{name:'刷新',exact:true}).click();
  await expect(page.getByRole('row').filter({hasText:'hello.txt'})).toBeVisible();
- await page.getByRole('button',{name:'◈ 工作台',exact:true}).click();
+ await page.getByRole('button',{name:'◈ 欢迎',exact:true}).click();
  await page.getByRole('region',{name:'快速开始',exact:true}).getByRole('button',{name:'端口转发',exact:false}).click();
  await page.getByLabel('隧道目标端口',{exact:true}).fill(String(echo.address().port));
  for(const kind of ['local','remote','dynamic']){
@@ -302,7 +302,7 @@ try{
  await expect.poll(()=>vncServer.keys).toBeGreaterThan(0);
  await page.screenshot({path:'test-results/vnc.png'});
  await page.locator('.tabs').getByRole('button',{name:'关闭 Local integration',exact:true}).last().click();
- await page.getByRole('button',{name:'◈ 工作台',exact:true}).click();
+ await page.getByRole('button',{name:'◈ 欢迎',exact:true}).click();
  await page.screenshot({path:'test-results/workbench.png'});
  // Renderer must not have a Node escape hatch.
  const isolated=await page.evaluate(()=>({require:typeof window.require,process:typeof window.process,invoke:typeof window.hornet.invoke}));

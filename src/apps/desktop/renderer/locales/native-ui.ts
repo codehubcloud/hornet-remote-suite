@@ -1,6 +1,11 @@
 // Reviewed interface copy. Detailed protocol help falls back to the English catalog.
 // Columns: Japanese, Korean, German, French, Spanish. Keep user data out of this table.
 export const nativeUi:Record<string,readonly [string,string,string,string,string]>={
+"欢迎":["ようこそ","환영","Willkommen","Bienvenue","Bienvenida"],
+"◈ 欢迎":["◈ ようこそ","◈ 환영","◈ Willkommen","◈ Bienvenue","◈ Bienvenida"],
+"用本地编辑器打开":["ローカルエディターで開く","로컬 편집기로 열기","Mit lokalem Editor öffnen","Ouvrir avec un éditeur local","Abrir con editor local"],
+"上传编辑内容":["編集したファイルをアップロード","편집한 파일 업로드","Bearbeitete Datei hochladen","Envoyer le fichier modifié","Subir archivo editado"],
+"结束编辑":["編集を終了","편집 종료","Bearbeitung beenden","Terminer la modification","Finalizar edición"],
 "多行粘贴":["複数行の貼り付け","여러 줄 붙여넣기","Mehrzeiliges Einfügen","Collage multiligne","Pegado de varias líneas"],
 "目标终端：{name}":["貼り付け先の端末: {name}","대상 터미널: {name}","Zielterminal: {name}","Terminal cible : {name}","Terminal de destino: {name}"],
 "编辑后确认粘贴。换行可能执行命令。":["内容を編集してから貼り付けてください。改行によりコマンドが実行される場合があります。","내용을 편집한 후 붙여넣으세요. 줄바꿈으로 명령이 실행될 수 있습니다.","Bearbeiten Sie den Text vor dem Einfügen. Zeilenumbrüche können Befehle ausführen.","Modifiez le texte avant de le coller. Les sauts de ligne peuvent exécuter des commandes.","Edite el texto antes de pegarlo. Los saltos de línea pueden ejecutar comandos."],

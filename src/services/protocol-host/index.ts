@@ -130,7 +130,7 @@ async function dispatch(m:Message):Promise<unknown>{
     case 'terminal.send':
     case 'terminal.write':{const v=terminalInputSchema.parse(p);return terminalService(v.terminalId).write(owner,v.terminalId,v.generation,v.seq,v.data);}
     case 'terminal.ack':{const v=terminalAckSchema.parse(p);if(devices.acknowledgeClosed(owner,v.terminalId,v.seq))return;return terminalService(v.terminalId).ack(owner,v.terminalId,v.seq);}
-    case 'file.tree':{const v=schemas['file.list'].parse(p);return fileService(v.connectionId).tree(owner,v.connectionId,v.path);}
+    case 'file.tree':{const v=schemas['file.list'].extend({names:z.array(z.string().min(1).max(255)).min(1).optional()}).parse(p);return fileService(v.connectionId).tree(owner,v.connectionId,v.path,v.names);}
     case 'file.tree.hash':{const v=z.object({connectionId:z.string().uuid(),root:z.string().min(1).max(4096),path:z.string().min(1).max(4096)}).strict().parse(p);return fileService(v.connectionId).treeHash(owner,v.connectionId,v.root,v.path);}
     case 'file.tree.mkdir':{const v=z.object({connectionId:z.string().uuid(),root:z.string().min(1).max(4096),path:z.string().min(1).max(4096)}).strict().parse(p);return fileService(v.connectionId).treeMkdir(owner,v.connectionId,v.root,v.path);}
     case 'ftp.mode':{const v=schemas['ftp.mode'].parse(p);return ftp.configure(owner,v.connectionId,v.mode);}

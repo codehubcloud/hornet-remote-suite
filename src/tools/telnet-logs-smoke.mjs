@@ -13,7 +13,7 @@ const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELE
 let app;
 try{
  app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page);page.setDefaultTimeout(15000);
- await app.evaluate(({dialog},paths)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:paths.shift()});},[plain,raw]);
+ await app.evaluate(({dialog},paths)=>{globalThis.__logDefaults=[];dialog.showSaveDialog=async(_window,options)=>{const now=new Date(),pad=n=>String(n).padStart(2,'0');globalThis.__logDefaults.push({path:options.defaultPath,localSeconds:[now.getFullYear(),pad(now.getMonth()+1),pad(now.getDate()),pad(now.getHours()),pad(now.getMinutes()),pad(now.getSeconds())].join('-')});return {canceled:false,filePath:paths.shift()};};},[plain,raw]);
  const menu=async(group,item)=>{await page.getByRole('navigation',{name:'应用菜单'}).getByRole('button',{name:group,exact:true}).click();await page.getByRole('menuitem',{name:item,exact:true}).click();};
  await page.getByLabel('快速连接地址',{exact:true}).fill('telnet://127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();
  await expect(page.getByLabel('连接协议',{exact:true})).toHaveValue('telnet');await page.getByLabel('名称',{exact:true}).fill('Telnet fixture');await page.getByRole('button',{name:'保存并连接',exact:true}).click();
@@ -23,6 +23,7 @@ try{
  await menu('编辑','开始持续文本日志');await expect(page.getByRole('button',{name:'停止终端日志',exact:true})).toBeVisible();
  await page.getByLabel('快速连接地址',{exact:true}).fill('Telnet fixture');await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();await expect.poll(()=>server.peers.length).toBe(2);
  await menu('编辑','开始原始终端日志');await expect.poll(()=>page.evaluate(async()=>(await window.hornet.terminalLogs.list()).filter(l=>l.state==='recording').length)).toBe(2);
+ const defaults=await app.evaluate(()=>globalThis.__logDefaults);expect(defaults).toHaveLength(2);for(const value of defaults){expect(value.path).toMatch(/^hornet-Telnet fixture-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}\.log$/);expect(value.path.startsWith('hornet-Telnet fixture-'+value.localSeconds+'-')).toBe(true);}
  server.peers[0].socket.write('\x1b[31mFIRST_HIDDEN\x1b[0m\r\n');server.peers[1].socket.write('\x1b[32mSECOND_RAW\x1b[0m\r\n');
  await menu('工具','快速命令管理器');const commands=page.getByRole('region',{name:'快速命令',exact:true});await commands.getByLabel('快速命令内容',{exact:true}).fill('echo selected');await commands.getByRole('button',{name:'发送并执行',exact:true}).click();await expect.poll(()=>server.peers[1].input.toString()).toBe('echo selected\r');if(server.peers[0].input.length)throw new Error('Command reached inactive Telnet session');await commands.getByRole('button',{name:'关闭快速命令',exact:true}).click();
  const tabs=page.locator('.tabs .tab').filter({hasText:'Telnet fixture'});await tabs.first().click({button:'right'});await page.getByRole('menuitem',{name:'垂直分割',exact:true}).click();await expect(page.locator('.terminal-cell:visible')).toHaveCount(2);await page.screenshot({path:'test-results/telnet-split.png'});

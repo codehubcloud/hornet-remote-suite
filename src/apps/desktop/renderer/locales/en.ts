@@ -1,5 +1,10 @@
 // Application copy only. Never translate user names, paths or terminal output.
 export const english:Record<string,string> = {
+"欢迎":"Welcome",
+"◈ 欢迎":"◈ Welcome",
+"用本地编辑器打开":"Open with local editor",
+"上传编辑内容":"Upload edited file",
+"结束编辑":"Finish editing",
   "多行粘贴": "Multi-line paste",
   "目标终端：{name}": "Target terminal: {name}",
   "编辑后确认粘贴。换行可能执行命令。": "Edit the text before pasting. Line breaks may execute commands.",

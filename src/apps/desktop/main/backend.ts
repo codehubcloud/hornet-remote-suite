@@ -37,7 +37,7 @@ export class Backend {
       for(const [id,p]of this.pending)if(now>=p.deadline){this.pending.delete(id);p.reject(new AppError('IPC003','请求超时，操作结果请在任务中心核对。'));}
     },1000);
   }
-  call<T>(method:string,payload:unknown={},context?:TransferContext,timeoutMs=120000):Promise<T>{
+  call<T>(method:string,payload:unknown={},context?:TransferContext,timeoutMs=method.startsWith('file.tree')||method==='file.transferInfo'?1800000:120000):Promise<T>{
     const requestId=randomUUID();
     return new Promise((resolve,reject)=>{
       if(!this.available){reject(new AppError('IPC004','后台服务已退出，请重启应用。'));return;}

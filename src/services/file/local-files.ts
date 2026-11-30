@@ -38,15 +38,14 @@ export class LocalFiles {
  }
  async list(owner:string,id:string,value:string):Promise<LocalDirectory>{
   const {root,path,rel}=await this.path(owner,id,value);
-  const entries:LocalDirectory['entries']=[];let truncated=false;
+  const entries:LocalDirectory['entries']=[];
   const dir=await opendir(path);
   for await(const item of dir){
-   if(entries.length>=5000){truncated=true;break;}
    try{const info=await lstat(join(path,item.name));entries.push({name:item.name,path:relative(root.path,join(path,item.name)),kind:info.isSymbolicLink()?'link':info.isDirectory()?'directory':info.isFile()?'file':'other',size:info.size,modified:info.mtimeMs});}
    catch{/* Entries removed during enumeration are omitted. */}
   }
   entries.sort((a,b)=>Number(b.kind==='directory')-Number(a.kind==='directory')||a.name.localeCompare(b.name));
-  return {rootId:id,rootPath:root.path,path:rel,entries,truncated};
+  return {rootId:id,rootPath:root.path,path:rel,entries,truncated:false};
  }
  async mkdir(owner:string,id:string,parent:string,name:string){
   this.name(name);const p=await this.path(owner,id,parent);await mkdir(join(p.path,name));
@@ -65,16 +64,16 @@ export class LocalFiles {
     const source=await this.path(owner,sourceId,value),target=await this.path(owner,targetId,parent),name=source.rel.split(sep).at(-1);if(!name)throw new AppError('IPC005','不能复制授权根目录。');
     this.name(name);const destination=join(target.path,name),nested=relative(source.path,destination);
     if(!nested||(!nested.startsWith('..'+sep)&&nested!=='..'&&!isAbsolute(nested)))throw new AppError('FILE_CONFLICT','不能复制到源目录内部。');
-    const created:{path:string;directory:boolean}[]=[];let count=0,bytes=0;
+    const created:{path:string;directory:boolean}[]=[];let bytes=0;
     const visit=async(from:string,to:string,depth:number):Promise<void>=>{
-      if(++count>10000||depth>32)throw new AppError('FILE_LIMIT','复制目录超过条目或深度上限。');
+      if(depth>32)throw new AppError('FILE_LIMIT','复制目录超过 32 层。');
       const checked=await this.path(owner,sourceId,from),info=await lstat(checked.path);
       await this.path(owner,targetId,to,true);
       if(info.isDirectory()){
         await mkdir(join(target.root.path,to));created.push({path:join(target.root.path,to),directory:true});
         const dir=await opendir(checked.path);for await(const entry of dir){this.name(entry.name);await visit(join(from,entry.name),join(to,entry.name),depth+1);}
       }else if(info.isFile()){
-        bytes+=info.size;if(bytes>5*1024**3)throw new AppError('FILE_LIMIT','单次复制超过 5 GiB。');
+        bytes+=info.size;if(!Number.isSafeInteger(bytes))throw new AppError('FILE_LIMIT','复制总大小超出支持范围。');
         const path=join(target.root.path,to);await copyFile(checked.path,path,constants.COPYFILE_EXCL);created.push({path,directory:false});
         const after=await lstat(checked.path);if(after.isSymbolicLink()||after.size!==info.size||after.mtimeMs!==info.mtimeMs)throw new AppError('FILE_CONFLICT','复制期间源文件改变。');
       }else throw new AppError('IPC005','复制目录不能包含链接或特殊文件。');
@@ -84,12 +83,12 @@ export class LocalFiles {
       throw error;
     }
   }
- async tree(owner:string,id:string,value:string){
+ async tree(owner:string,id:string,value:string,names?:string[]){
   const base=await this.path(owner,id,value);
   return scanTree(base.path,async relative=>{
    const page=await this.list(owner,id,join(base.rel,relative));
    return {truncated:page.truncated,entries:page.entries.map(e=>({...e,path:e.name}))};
-  });
+  },names);
  }
  async hash(owner:string,id:string,value:string){const {path}=await this.path(owner,id,value);const before=await lstat(path);if(!before.isFile())throw new AppError('FILE_CONFLICT','源必须为普通文件。');const hash=await hashFile(createReadStream(path));const after=await lstat(path);if(!after.isFile()||after.isSymbolicLink()||before.size!==after.size||before.mtimeMs!==after.mtimeMs)throw new AppError('FILE_CONFLICT','比较期间文件发生变化。');return {size:after.size,modified:after.mtimeMs,hash};}
  private name(name:string){if(!name||name.length>255||/[<>:"/\\|?*\x00-\x1f\x7f]/.test(name)||/[. ]$/.test(name)||/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(name))throw new AppError('IPC005','本地文件名无效。');}

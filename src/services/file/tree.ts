@@ -9,10 +9,11 @@ export function treeName(name:string,windows=false){
 
 // All paths returned by a directory reader are rebuilt from validated basenames.
 // Links are visible in the preview but never traversed.
-export async function scanTree(root:string,read:(path:string)=>Promise<{entries:TreeEntry[];truncated:boolean}>):Promise<FileTree>{
- const entries:TreeEntry[]=[];const deadline=Date.now()+90000;
+export async function scanTree(root:string,read:(path:string)=>Promise<{entries:TreeEntry[];truncated:boolean}>,names?:string[]):Promise<FileTree>{
+ const entries:TreeEntry[]=[],selected=names?.length?new Set(names):undefined;
+ for(const name of selected??[])treeName(name);
  async function visit(path:string,depth:number){
-  if(depth>32||Date.now()>deadline)throw new AppError('FILE_LIMIT','目录扫描超过 32 层或 90 秒，请选择较小的目录。');
+  if(depth>32)throw new AppError('FILE_LIMIT','目录层级超过 32 层。');
   const page=await read(path);
   if(page.truncated)throw new AppError('FILE_LIMIT','目录条目过多，无法生成完整预览。');
   const seen=new Set<string>();
@@ -21,10 +22,10 @@ export async function scanTree(root:string,read:(path:string)=>Promise<{entries:
    if(seen.has(item.path))throw new AppError('FILE_CONFLICT','目录返回了重复名称。');
    seen.add(item.path);
    const relative=path?path+'/'+item.path:item.path;
-   if(relative.length>4096||entries.length>=5000)throw new AppError('FILE_LIMIT','单次目录操作最多 5000 个条目，请分批处理。');
+   if(relative.length>4096)throw new AppError('FILE_LIMIT','文件路径超过 4096 个字符。');
    if(!Number.isSafeInteger(item.size)||item.size<0||!Number.isFinite(item.modified))throw new AppError('FILE_CONFLICT','文件元数据无效。');
    entries.push({...item,path:relative});
-   if(item.kind==='directory')await visit(relative,depth+1);
+   if(item.kind==='directory'&&(path||!selected||selected.has(item.path)))await visit(relative,depth+1);
   }
  }
  await visit('',0);

@@ -44,11 +44,11 @@ try{
  await dialog.getByRole('combobox',{name:'本地 Shell',exact:true}).selectOption(process.platform==='win32'?'cmd':'bash');await dialog.getByRole('button',{name:'打开终端',exact:true}).click();
  const terminal=page.locator('.terminal-host:visible');await expect(terminal).toBeVisible();
  await expect(sidebar).toBeVisible();await expect.poll(width).toBe(28);await page.getByRole('button',{name:'展开连接管理器',exact:true}).click();await expect.poll(width).toBe(248);
- await expect(splitter).toBeVisible();await expect(page.locator('.workspace [data-workbench-tab]').getByRole('button',{name:'◈ 工作台',exact:true})).toBeVisible();await expect(search).toBeVisible();
+ await expect(splitter).toBeVisible();await expect(page.locator('.workspace [data-workbench-tab]').getByRole('button',{name:'◈ 欢迎',exact:true})).toBeVisible();await expect(search).toBeVisible();
  // Explicit visibility applies to the whole workspace, including the home view.
  await page.getByRole('button',{name:'主机列表',exact:true}).click();await expect(sidebar).toBeHidden();
  await page.getByRole('button',{name:'主机列表',exact:true}).click();await expect(sidebar).toBeVisible();
- await page.locator('.workspace [data-workbench-tab]').getByRole('button',{name:'◈ 工作台',exact:true}).click();await expect(page.getByRole('region',{name:'快速开始',exact:true})).toBeVisible();
+ await page.locator('.workspace [data-workbench-tab]').getByRole('button',{name:'◈ 欢迎',exact:true}).click();await expect(page.getByRole('region',{name:'快速开始',exact:true})).toBeVisible();
  await expect(search).toBeVisible();await page.locator('.workspace [data-tab-view-id] button').first().click();await expect(terminal).toBeVisible();await expect(search).toBeVisible();
  const id=await page.locator('.terminal-cell.selected').getAttribute('data-terminal-id');await drag(120);
  expect(await page.locator('.terminal-cell.selected').getAttribute('data-terminal-id')).toBe(id);

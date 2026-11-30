@@ -36,7 +36,7 @@ try{
  // Neither peer sends FIN/RST. Production's 15s / 3-miss SSH keepalive must
  // detect this without renderer polling or a simulated terminal.closed event.
  await page.getByRole('button',{name:'折叠工具栏',exact:true}).click();
- await page.getByRole('button',{name:'◈ 工作台',exact:true}).click();
+ await page.getByRole('button',{name:'◈ 欢迎',exact:true}).click();
  const started=Date.now();server.blackhole();
  const list=await page.evaluate(()=>window.hornet.profiles.list());expect(list).toHaveLength(1);
  await expect.poll(()=>page.locator('.terminal-tab-disconnected').count(),{timeout:75000,intervals:[1000]}).toBe(2);
