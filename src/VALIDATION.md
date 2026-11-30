@@ -1164,3 +1164,11 @@ attempt 1 的 Windows 程序启动、SSH/SFTP 和原生组件通过，但安装�
 | Hornet-Remote-Suite-0.0.44-linux-x86_64.AppImage | 132884847 | f0f81be5a571c866121cc89ed9427b51abc295acf7db70996c9b2ba71e600a96 |
 
 元数据、成功运行记录、摘要核对和此前失败诊断保存在忽略目录 `src/.cache/release-0044/`。测试使用隔离用户目录和回环 SSH/SFTP 服务；未连接用户真实远端主机。Windows 系统菜单操作本地缓存副本，编辑后仍须显式上传；Linux/macOS 当前定位本地副本。各平台测试不等同于所有发行版或真实外部主机的人工验收，未新增商业签名或 Apple 公证。
+
+### 2026-11-30：Linux 文件右键保留应用内菜单（未打包发布）
+
+用户反馈 0.0.44 Linux 右键远端文件直接跳转文件管理器。原因是 FileView 的鼠标右键和 Shift+F10 都对普通文件立即调用 externalEditor；非 Windows 的系统操作通过 showItemInFolder 定位本地副本。修复分支 `fix/linux-context-menu` 对 Linux 保留应用内“文件操作”菜单，下载、编辑、重命名、权限和删除按现有状态启用，右键本身不再触发下载或系统操作；共享 FileView 同时覆盖文件页和终端侧边文件栏。本地文件菜单及 Windows/macOS 行为保持原有实现，只有用户明确点击编辑时才执行编辑路径。
+
+本机类型检查、构建和 Windows 外部编辑回传桌面回归通过。提交 `b55a20c23013b4438601ff65b0e0ae44bef16bec` 的 [Linux 回归 46414074999](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/46414074999) 成功：Ubuntu 22.04 / Xvfb 下实际 Electron 窗口与回环 SSH/SFTP 验证完整文件页、紧凑侧栏的鼠标右键及 Shift+F10；菜单打开时未产生下载任务，也未调用系统定位；点击菜单“编辑”后仍完成 256 KiB 下载、显式冲突确认回传、重复编辑与结束编辑。原有 Linux PTY、下划线像素与真实本地终端检查同时通过。系统打开边界使用测试替身，以检查调用时机，不启动真实文件管理器。日志保留在 `src/.cache/linux-context-menu/`。
+
+本次仅提交源码修复与验证，没有生成或公开新安装包，没有覆盖已公开 0.0.44。当前安装的 0.0.44 需后续更新安装包才能获得此修复。
