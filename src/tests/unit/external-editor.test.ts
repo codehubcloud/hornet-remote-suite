@@ -1,5 +1,5 @@
 import { it,expect,vi } from 'vitest';
-import { mkdtemp,writeFile,readFile,rm } from 'node:fs/promises';
+import { mkdtemp,writeFile,readFile,rm,mkdir,symlink,realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ExternalEditor } from '../../apps/desktop/main/external-editor';
@@ -8,6 +8,7 @@ import type { TaskSnapshot } from '../../packages/contracts';
 import type { TransferContext } from '../../services/file/tree-transfers';
 it('downloads files above the internal editor limit, launches the chosen editor, and grants explicit uploads',async()=>{
  const root=await mkdtemp(join(tmpdir(),'hornet-external-')),grants=new PathGrants(),launch=vi.fn(),release=vi.fn();
+ const cache=join(root,'cache'),alias=join(root,'cache link');await mkdir(cache);await symlink(cache,alias,'junction');
  const content=Buffer.alloc(256*1024,65),remotePath='/space name/large;$(file).txt';
  const call=async<T>(method:string,payload?:unknown,context?:TransferContext):Promise<T>=>{
   if(method==='connection.retain')return {leaseId:'lease'} as T;
@@ -16,9 +17,10 @@ it('downloads files above the internal editor limit, launches the chosen editor,
   const grant=await grants.get('local-user',(payload as {pathGrantId:string}).pathGrantId,'download');expect(grant.path).toBe(context!.localPath);
   await writeFile(grant.path,content);return {taskId:'task',state:'succeeded'} as T;
  };
- const editor=new ExternalEditor(root,{call},grants,new Map(),async()=>'/chosen/editor',launch);
+ const editor=new ExternalEditor(alias,{call},grants,new Map(),async()=>'/chosen/editor',launch);
  try{
   const session=(await editor.open(1,'connection',remotePath))!;
+  expect(session.localPath.startsWith(await realpath(cache))).toBe(true);
   expect(await readFile(session.localPath)).toEqual(content);expect(launch).toHaveBeenCalledWith('/chosen/editor',session.localPath);
   expect(await editor.open(1,'connection',remotePath)).toEqual(session);expect(launch).toHaveBeenCalledTimes(2);
   await expect(editor.upload(2,session.id)).rejects.toThrow('expired');await editor.close(2,session.id);expect(release).not.toHaveBeenCalled();

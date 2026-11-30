@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir,realpath } from 'node:fs/promises';
 import { join,posix } from 'node:path';
 import { treeName } from '../../../services/file/tree';
 import type { TaskSnapshot } from '../../../packages/contracts';
@@ -14,8 +14,9 @@ export class ExternalEditor {
   const cached=[...this.sessions].find(([,session])=>session.owner===owner&&session.connectionId===connectionId&&session.remotePath===remotePath);
   if(cached){await this.launch(editor,cached[1].localPath);return {id:cached[0],localPath:cached[1].localPath};}
   const name=posix.basename(remotePath);treeName(name,process.platform==='win32');
-  const id=randomUUID(),parent=join(this.directory,id),localPath=join(parent,name);
-  await mkdir(parent,{recursive:true,mode:0o700});
+  const id=randomUUID(),directory=join(this.directory,id);
+  await mkdir(directory,{recursive:true,mode:0o700});
+  const parent=await realpath(directory),localPath=join(parent,name);
   const lease=await this.backend.call<{connectionId:string;leaseId:string}>('connection.retain',{connectionId});
   try{
    const grant=await this.grants.create('local-user',localPath,'download');
