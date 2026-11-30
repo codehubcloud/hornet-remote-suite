@@ -100,7 +100,7 @@ jobs:
           cache-dependency-path: src/package-lock.json
       - name: Linux packaging and headless UI dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential python3 libarchive-tools libfuse2 libgtk-3-0 libnss3 libasound2-dev xvfb xdotool fonts-dejavu-core fonts-liberation fonts-noto-cjk
+        run: sudo apt-get update && sudo apt-get install -y build-essential libglib2.0-dev python3 libarchive-tools libfuse2 libgtk-3-0 libnss3 libasound2-dev xvfb xdotool fonts-dejavu-core fonts-liberation fonts-noto-cjk
       - run: npm ci
       - name: Build the Linux PTY adapter for the target CPU
         if: runner.os == 'Linux'
@@ -113,6 +113,12 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:terminal-rendering
       - run: npm run build:release
+      - name: Native associated applications
+        if: runner.os != 'Linux'
+        run: npm run test:associated-apps
+      - name: Native associated applications
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:associated-apps
       - name: Build installers without automatic publishing
         run: npx --no-install electron-builder --config electron-builder.cjs --${{ matrix.platform }} --${{ matrix.arch }} --publish never
       - name: Test actual packaged application

@@ -1214,4 +1214,7 @@ export const traditionalChinese:Record<string,string> = {
   "不会加载 PowerShell 配置文件或 CMD AutoRun。": "不會載入 PowerShell 設定檔或 CMD AutoRun。",
   "未找到可用的本地 Shell。": "未找到可用的本機 Shell。",
   "本地交互终端、窗口尺寸、分屏和持续日志；文件菜单打开": "本機互動終端機、視窗尺寸、分割畫面和持續記錄；從檔案選單開啟",
+  "打开方式": "打開方式",
+  "无法读取系统关联应用": "無法讀取系統關聯應用",
+  "未找到关联应用": "未找到關聯應用",
 };

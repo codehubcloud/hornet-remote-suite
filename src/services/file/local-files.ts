@@ -50,6 +50,11 @@ export class LocalFiles {
  async mkdir(owner:string,id:string,parent:string,name:string){
   this.name(name);const p=await this.path(owner,id,parent);await mkdir(join(p.path,name));
  }
+ async authorizedFile(owner:string,id:string,value:string){
+  const {path}=await this.path(owner,id,value);
+  if(!(await lstat(path)).isFile())throw new AppError('OPEN_WITH','请选择普通文件。');
+  return path;
+ }
   async rename(owner:string,id:string,value:string,name:string){
     this.name(name);const source=await this.path(owner,id,value);if(!source.rel)throw new AppError('IPC005','不能重命名授权根目录。');
     const destination=join(source.root.path,source.rel.split(sep).slice(0,-1).join(sep),name);

@@ -1,3 +1,4 @@
+import {FileAssociations} from './file-associations';
 import { ExternalEditor } from './external-editor';
 import { systemFileMenu } from './system-file-menu';
 import { InterfaceZoom,zoomShortcut } from './interface-zoom';
@@ -48,6 +49,7 @@ let credentialEncryption:CredentialEncryption;
 let schedules:TransferSchedules;
 let fileDrags:FileDrags;
 let externalEditor:ExternalEditor;
+const fileAssociations=new FileAssociations();
 const taskCache=new Map<string,TaskSnapshot>();
 const grants=new PathGrants();
 const localFiles=new LocalFiles(grants);
@@ -76,7 +78,7 @@ function authorize(event:IpcMainInvokeEvent|IpcMainEvent){
 function responseError(e:unknown,requestId='local'){return {ok:false,requestId,error:e instanceof z.ZodError?{code:'IPC002',message:'请求参数无效。',retryable:false}:safeError(e)};}
 async function setupIpc(){
   const fileTransfers=new FileTransfers(grants,backend);
-  externalEditor=new ExternalEditor(join(app.getPath('userData'),'external-edits'),backend,grants,taskCache,async()=> 'system',async(_editor,file)=>systemFileMenu(file),owner=>[...workbenches].some(target=>!target.isDestroyed()&&target.webContents.id===owner));
+  externalEditor=new ExternalEditor(join(app.getPath('userData'),'external-edits'),backend,grants,taskCache,async()=> 'system',async(editor,file)=>editor==='system'?systemFileMenu(file):fileAssociations.launch(editor,file),owner=>[...workbenches].some(target=>!target.isDestroyed()&&target.webContents.id===owner));
   fileDrags=new FileDrags(join(app.getPath('temp'),'hornet-remote-suite'),backend,taskCache,sender=>[...workbenches].some(window=>!window.isDestroyed()&&window.webContents.id===sender));
   ipcMain.on('hornet:file-drag',(event,raw:unknown)=>{try{authorize(event);const paths=fileDrags.paths(event.sender.id,z.string().uuid().parse(raw));event.sender.startDrag({file:paths[0],files:paths,icon:nativeImage.createFromPath(join(__dirname,'icon.png'))});}catch(error){if(!event.sender.isDestroyed())event.sender.send('hornet:event',{type:'service.error',message:safeError(error).message});}});
   const treeTransfers=new TreeTransfers(localFiles,grants,backend);
@@ -204,6 +206,8 @@ async function setupIpc(){
           const selected=await dialog.showOpenDialog(window!,{title:'选择本地文件工作目录',properties:['openDirectory']});
           data=selected.canceled||!selected.filePaths[0]?null:await localFiles.choose('local-user',selected.filePaths[0]);break;
         }
+        case 'localFiles.associatedApps':{const p=z.object({rootId:z.string().uuid(),path:z.string().max(4096)}).strict().parse(m.payload);await localFiles.authorizedFile('local-user',p.rootId,p.path);data=await fileAssociations.list(event.sender.id,'local|'+p.rootId+'|'+p.path,p.path.replaceAll('\\','/'));break;}
+        case 'localFiles.openWith':{const p=z.object({rootId:z.string().uuid(),path:z.string().max(4096),applicationId:z.string().uuid()}).strict().parse(m.payload);const selected=fileAssociations.validate(event.sender.id,'local|'+p.rootId+'|'+p.path,p.applicationId);await fileAssociations.launch(selected,await localFiles.authorizedFile('local-user',p.rootId,p.path));data=null;break;}
         case 'localFiles.list':{const p=z.object({rootId:z.string().uuid(),path:z.string().max(4096)}).strict().parse(m.payload);data=await localFiles.list('local-user',p.rootId,p.path);break;}
         case 'localFiles.rename':{const p=z.object({rootId:z.string().uuid(),path:z.string().max(4096),name:z.string().min(1).max(255)}).strict().parse(m.payload);await localFiles.rename('local-user',p.rootId,p.path,p.name);data=null;break;}
         case 'localFiles.remove':{const p=z.object({rootId:z.string().uuid(),path:z.string().max(4096)}).strict().parse(m.payload);await localFiles.remove('local-user',p.rootId,p.path);data=null;break;}
@@ -235,7 +239,8 @@ async function setupIpc(){
           const selected=await dialog.showSaveDialog(window!,{title:'导出终端文本',defaultPath:'hornet-'+name+'.txt',filters:[{name:'UTF-8 文本',extensions:['txt']}]});
           data=false;if(!selected.canceled&&selected.filePath){await writeFile(selected.filePath,p.text,{encoding:'utf8',mode:0o600});data=true;}break;
         }
-        case 'file.openExternal':{const p=z.object({connectionId:z.string().uuid(),path:z.string().min(1).max(4096)}).strict().parse(m.payload);data=await externalEditor.open(event.sender.id,p.connectionId,p.path);break;}
+        case 'file.associatedApps':{const p=z.object({connectionId:z.string().uuid(),path:z.string().min(1).max(4096)}).strict().parse(m.payload);data=await fileAssociations.list(event.sender.id,p.connectionId+'|'+p.path,p.path);break;}
+        case 'file.openExternal':{const p=z.object({connectionId:z.string().uuid(),path:z.string().min(1).max(4096),applicationId:z.string().uuid().optional()}).strict().parse(m.payload);const selected=p.applicationId?fileAssociations.validate(event.sender.id,p.connectionId+'|'+p.path,p.applicationId):undefined;data=await externalEditor.open(event.sender.id,p.connectionId,p.path,selected);break;}
         case 'file.externalUpload':{const p=z.object({id:z.string().uuid()}).strict().parse(m.payload);data=await externalEditor.upload(event.sender.id,p.id);break;}
         case 'file.externalClose':{const p=z.object({id:z.string().uuid()}).strict().parse(m.payload);await externalEditor.close(event.sender.id,p.id);data=null;break;}
         case 'file.choose':{
@@ -313,7 +318,7 @@ async function bootstrap(){
   if(workbenches.size>=8)throw new AppError('FILE_LIMIT','最多打开 8 个工作窗口。');
   const window=new BrowserWindow({title:'Hornet Remote Suite',titleBarStyle:'hidden',...(process.platform==='darwin'?{trafficLightPosition:{x:12,y:11}}:{titleBarOverlay:{color:'#f0f0f0',symbolColor:'#20252b',height:36}}),icon:join(__dirname,process.platform==='win32'?'icon.ico':'icon.png'),width:1440,height:900,minWidth:1024,minHeight:720,backgroundColor:'#0c1220',show:process.env.HORNET_SMOKE!=='1',webPreferences:{preload:join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   workbenches.add(window);initialWindows.set(window.id,initial);const webContentsId=window.webContents.id;
-  window.on('closed',()=>{for(const [profileId,id]of challengeWindows)if(id===webContentsId)challengeWindows.delete(profileId);workbenches.delete(window);controllers.delete(window.id);initialWindows.delete(window.id);void externalEditor.closeOwner(webContentsId);});
+  window.on('closed',()=>{for(const [profileId,id]of challengeWindows)if(id===webContentsId)challengeWindows.delete(profileId);workbenches.delete(window);controllers.delete(window.id);initialWindows.delete(window.id);fileAssociations.closeOwner(webContentsId);void externalEditor.closeOwner(webContentsId);});
   const chromeWindow=window;
   chromeWindow.on('system-context-menu',(event,point)=>{
     const dip=screen.screenToDipPoint(point),bounds=chromeWindow.getContentBounds(),x=dip.x-bounds.x,y=dip.y-bounds.y;

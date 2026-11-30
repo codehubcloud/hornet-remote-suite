@@ -27,7 +27,7 @@ jobs:
           cache: npm
           cache-dependency-path: src/package-lock.json
       - name: Install native build, packaging and desktop test dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential python3 libarchive-tools libfuse2 libgtk-3-0 libnss3 libasound2-dev xvfb fonts-dejavu-core fonts-liberation fonts-noto-cjk
+        run: sudo apt-get update && sudo apt-get install -y build-essential libglib2.0-dev python3 libarchive-tools libfuse2 libgtk-3-0 libnss3 libasound2-dev xvfb fonts-dejavu-core fonts-liberation fonts-noto-cjk
       - name: Check the requested platform and version
         id: version
         run: node -e "const {version}=require('./package.json');if(process.platform!=='linux'||process.arch!=='x64'||!/^\d+\.\d+\.\d+$/.test(version))throw Error('Expected stable Linux x64 build');require('fs').appendFileSync(process.env.GITHUB_OUTPUT,'version='+version+'\n')"

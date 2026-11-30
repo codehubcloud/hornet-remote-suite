@@ -9,8 +9,8 @@ interface Backend {call<T>(method:string,payload?:unknown,context?:TransferConte
 export class ExternalEditor {
  private sessions=new Map<string,{owner:number;connectionId:string;leaseId:string;remotePath:string;localPath:string}>();
  constructor(private directory:string,private backend:Backend,private grants:PathGrants,private tasks:Map<string,TaskSnapshot>,private choose:(owner:number)=>Promise<string|undefined>,private launch:(editor:string,file:string)=>Promise<void>,private alive:(owner:number)=>boolean=()=>true){}
- async open(owner:number,connectionId:string,remotePath:string){
-  const editor=await this.choose(owner);if(!editor||!this.alive(owner))return null;
+ async open(owner:number,connectionId:string,remotePath:string,application?:string){
+  const editor=application??await this.choose(owner);if(!editor||!this.alive(owner))return null;
   const cached=[...this.sessions].find(([,session])=>session.owner===owner&&session.connectionId===connectionId&&session.remotePath===remotePath);
   if(cached){
    let missing=false;try{const info=await lstat(cached[1].localPath);if(!info.isFile()||info.isSymbolicLink())throw new Error('Local edit copy is no longer a regular file.');}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')missing=true;else throw error;}

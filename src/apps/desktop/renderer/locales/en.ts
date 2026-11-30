@@ -1214,4 +1214,7 @@ export const english:Record<string,string> = {
   "不会加载 PowerShell 配置文件或 CMD AutoRun。": "PowerShell profiles and CMD AutoRun are not loaded.",
   "未找到可用的本地 Shell。": "No available local shell was found.",
   "本地交互终端、窗口尺寸、分屏和持续日志；文件菜单打开": "Interactive local terminals, window sizing, splits and continuous logs; open from the File menu",
+  "打开方式": "Open with",
+  "无法读取系统关联应用": "Cannot read system file associations",
+  "未找到关联应用": "No associated applications found",
 };

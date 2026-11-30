@@ -106,10 +106,10 @@ function Start-FixtureInstaller([string]$InstallerPath=$script:installer,[switch
     $script:installerProcess = $process
 }
 
-function Assert-UserManifest([string]$Path) {
+function Assert-ExecutionManifest([string]$Path,[string]$Level='requireAdministrator') {
     $manifest=[xml][InstallerUI]::Manifest($Path)
     $execution=$manifest.SelectSingleNode("//*[local-name()='requestedExecutionLevel']")
-    if(!$execution -or $execution.level -ne 'asInvoker' -or $execution.uiAccess -eq 'true'){throw "Unexpected elevated execution manifest: $Path"}
+    if(!$execution -or $execution.level -ne $Level -or $execution.uiAccess -eq 'true'){throw "Unexpected execution manifest: $Path"}
 }
 
 function Is-RadioChecked([IntPtr]$Handle) {
@@ -167,7 +167,8 @@ if ($StartupProbeInstaller) {
     # Real application probe: only cancel the startup confirmation. Never click
     # Next/Install/OK or close a real running Hornet during this test.
     if (!$StartupProbeDirectory) { throw 'An isolated startup probe directory is required.' }
-    Assert-UserManifest $StartupProbeInstaller
+    Assert-ExecutionManifest $StartupProbeInstaller
+    if (![InstallerUI]::Elevated($PID)) { Write-Output 'SKIP startup runtime: all-users setup requires an already elevated test host; administrator manifest verified.'; exit 0 }
     $probe = Start-Process -FilePath $StartupProbeInstaller -ArgumentList "/D=$StartupProbeDirectory" -WindowStyle Hidden -PassThru
     try {
         $script:probeConfirmation = [IntPtr]::Zero
@@ -258,11 +259,8 @@ public class FixtureApp {
         if ($LASTEXITCODE -ne 0) { throw 'Fixture installer build failed.' }
     } finally { Pop-Location }
     $script:installer = Join-Path $outputDirectory 'installer.exe'
-    Assert-UserManifest $script:installer
-    if(Test-Path -LiteralPath (Join-Path $unpackedDirectory 'resources\elevate.exe')){throw 'User installer bundled an elevation helper.'}
-    $machineAttempt=Start-Process -FilePath $script:installer -ArgumentList "/S /allusers /D=$installDirectory" -WindowStyle Hidden -PassThru
-    $fixtureProcesses.Add($machineAttempt)
-    if(!$machineAttempt.WaitForExit(30000) -or $machineAttempt.ExitCode -ne 2 -or (Test-Path -LiteralPath (Join-Path $installDirectory ($fixtureName+'.exe')))){throw 'Machine-wide option did not refuse without installation.'}
+    Assert-ExecutionManifest $script:installer
+    if (![InstallerUI]::Elevated($PID)) { Write-Output 'SKIP lifecycle runtime: all-users installer administrator manifest verified; run under an elevated test host for installation, HKLM registration and uninstall checks.'; return }
     $appPath = Join-Path $installDirectory ($fixtureName + '.exe')
     # The old-version uninstaller removes its app directory. Keep the observer
     # outside that directory so a successful upgrade cannot erase the evidence.
@@ -271,10 +269,10 @@ public class FixtureApp {
     Start-FixtureInstaller
     $finish = Wait-InstallerPage 'finish'
     if([InstallerUI]::Elevated($script:installerProcess.Id) -ne [InstallerUI]::Elevated($PID)){throw 'Installer changed the calling user elevation level.'}
-    Assert-UserManifest (Join-Path $installDirectory ('Uninstall '+$fixtureName+'.exe'))
-    $registered=(Get-ItemProperty -LiteralPath ('HKCU:\Software\'+$fixtureGuid) -ErrorAction Stop).InstallLocation
-    if($registered -ne $installDirectory){throw 'Installer did not register for the current user.'}
-    Write-Output 'User-only installer passed: asInvoker setup/uninstall manifests, no elevation helper, rejected /allusers, inherited token and HKCU registration.'
+    Assert-ExecutionManifest (Join-Path $installDirectory ('Uninstall '+$fixtureName+'.exe')) 'asInvoker'
+    $registered=(Get-ItemProperty -LiteralPath ('HKLM:\Software\'+$fixtureGuid) -ErrorAction Stop).InstallLocation
+    if($registered -ne $installDirectory){throw 'Installer did not register for all users.'}
+    Write-Output 'All-users installer passed: administrator setup manifest, elevated host token and HKLM installation registration.'
     if (!(Test-Path -LiteralPath $appPath) -or (Test-Path -LiteralPath $marker)) { throw 'Cold install launched early or did not install.' }
     $run = [InstallerUI]::Children($finish) | Where-Object { [InstallerUI]::Text($_) -match '^&?Run ' } | Select-Object -First 1
     if (!$run) { throw 'Normal run-after-finish checkbox is missing.' }
@@ -308,7 +306,7 @@ public class FixtureApp {
     if ($runningApp.HasExited -or (Get-FileHash -LiteralPath $appPath -Algorithm SHA256).Hash -ne $beforeHash) { throw 'Cancel changed the running app.' }
     if ((Get-ItemProperty -LiteralPath $startupPath -Name $startupName -ErrorAction SilentlyContinue).$startupName) { throw 'Cancel scheduled an installation.' }
     Write-Output 'Startup prompt and cancellation passed: no Next/Install click; existing process and executable retained.'
-    $silent = Start-Process -FilePath $script:installer -ArgumentList "/S /currentuser /D=$installDirectory" -WindowStyle Hidden -PassThru
+    $silent = Start-Process -FilePath $script:installer -ArgumentList "/S /allusers /D=$installDirectory" -WindowStyle Hidden -PassThru
     $fixtureProcesses.Add($silent)
     if (!$silent.WaitForExit(30000) -or $silent.ExitCode -ne 2) { throw 'Silent install did not refuse to close a running app.' }
     $runningApp.Refresh()
@@ -334,8 +332,8 @@ public class FixtureApp {
     # The user can manually retry the cached installer without signing out or
     # rebooting. The application updater is tested separately across restarts.
     Stop-Process -Id $runningApp.Id -Force
-    # Legacy deferred metadata must not restore an all-users install mode.
-    Set-ItemProperty -LiteralPath ('HKCU:\Software\'+$fixtureGuid+'\PendingInstall') -Name InstallMode -Value 'all'
+    # Legacy deferred metadata must not downgrade an all-users installation.
+    Set-ItemProperty -LiteralPath ('HKCU:\Software\'+$fixtureGuid+'\PendingInstall') -Name InstallMode -Value 'CurrentUser'
     Start-Sleep -Milliseconds 1000 # Allow the old setup mutex to be released.
     Write-Output ('Resuming cached fixture: '+$cachedInstaller)
     Start-FixtureInstaller -InstallerPath $cachedInstaller -Resume
@@ -411,8 +409,8 @@ public class FixtureApp {
     if (Test-Path -LiteralPath $uninstaller) {
         $cleanup = Start-Process -FilePath $uninstaller -ArgumentList '/S' -WindowStyle Hidden -PassThru
         if (!$cleanup.WaitForExit(30000)) { throw "Fixture uninstall timed out; retained $fixtureRoot" }
-        if ($cleanup.ExitCode -ne 0) { throw 'Current-user uninstaller failed.' }
-        Wait-Condition { !(Test-Path -LiteralPath (Join-Path $installDirectory ($fixtureName+'.exe'))) } 'current-user uninstall completion' 30
+        if ($cleanup.ExitCode -ne 0) { throw 'All-users uninstaller failed.' }
+        Wait-Condition { !(Test-Path -LiteralPath (Join-Path $installDirectory ($fixtureName+'.exe'))) } 'all-users uninstall completion' 30
     }
     # Cache cleanup is limited to this test's unique NSIS GUID directory.
     $cacheBase=[IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA ($fixtureName+'\Installer'))).TrimEnd('\')+'\'

@@ -10,6 +10,10 @@ it('browses an approved root, creates children and grants files without escaping
   await writeFile(join(root,'中文.txt'),'hello');await mkdir(join(root,'child'));
   const directory=await files.choose('a',root);
   expect(directory.entries.map(e=>e.name)).toEqual(['child','中文.txt']);
+  expect(await files.authorizedFile('a',directory.rootId,'中文.txt')).toBe(join(root,'中文.txt'));
+  await expect(files.authorizedFile('a',directory.rootId,'child')).rejects.toThrow();
+  await expect(files.authorizedFile('b',directory.rootId,'中文.txt')).rejects.toThrow();
+  await expect(files.authorizedFile('a',directory.rootId,'../outside')).rejects.toThrow();
   await expect(files.list('b',directory.rootId,'')).rejects.toThrow();
   await expect(files.list('a',directory.rootId,'..')).rejects.toThrow();
   await expect(files.grant('a',directory.rootId,'','download','../escape')).rejects.toThrow();
@@ -29,5 +33,6 @@ it('refuses directory junctions pointing outside the approved tree',async()=>{
   const directory=await files.choose('a',join(root,'allowed'));expect(directory.entries[0].kind).toBe('link');
   await expect(files.list('a',directory.rootId,'escape')).rejects.toThrow();
   await expect(files.grant('a',directory.rootId,'escape/secret','upload')).rejects.toThrow();
+  await expect(files.authorizedFile('a',directory.rootId,'escape/secret')).rejects.toThrow();
  }finally{await rm(root,{recursive:true,force:true});}
 });

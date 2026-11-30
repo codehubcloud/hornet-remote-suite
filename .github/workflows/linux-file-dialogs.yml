@@ -19,7 +19,7 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: src/package-lock.json
-      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-0 libnss3 libasound2-dev xvfb xdotool scrot
+      - run: sudo apt-get update && sudo apt-get install -y build-essential libglib2.0-dev libgtk-3-0 libnss3 libasound2-dev xvfb xdotool scrot
       - run: npm ci
       - run: npm run prepare:runtime
       - run: npm run build:release

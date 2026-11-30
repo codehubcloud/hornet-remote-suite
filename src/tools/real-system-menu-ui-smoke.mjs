@@ -17,7 +17,7 @@ try{
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();await page.getByLabel('名称',{exact:true}).fill('Editor fixture');await page.getByRole('button',{name:'保存并连接',exact:true}).click();await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();await page.getByRole('button',{name:'打开文件',exact:true}).click();
  await app.evaluate(async()=>{
  const cp=process.getBuiltinModule('child_process'),original=cp.spawn;globalThis.__realMenu={};
- cp.spawn=(...args)=>{const child=original(...args);globalThis.__realMenu={path:args[0],pid:child.pid,out:'',error:'',code:null};child.stdout?.on('data',data=>globalThis.__realMenu.out+=data);child.on('error',e=>globalThis.__realMenu.error=e.message);child.on('close',code=>globalThis.__realMenu.code=code);return child;};
+ cp.spawn=(...args)=>{const child=original(...args);const record={path:args[0],pid:child.pid,out:'',error:'',code:null};const end=child.stdin.end.bind(child.stdin);child.stdin.end=(input,...rest)=>{try{if(JSON.parse(input).op==='fileMenu')globalThis.__realMenu=record;}catch{}return end(input,...rest);};child.stdout?.on('data',data=>record.out+=data);child.on('error',e=>record.error=e.message);child.on('close',code=>record.code=code);return child;};
  });
  const remote=page.locator('.remote-file-pane .files'),row=remote.getByRole('row').filter({hasText:'el2.bin'});
  const {execFileSync}=await import('node:child_process');

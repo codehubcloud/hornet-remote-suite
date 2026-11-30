@@ -13,11 +13,11 @@ module.exports = {
   beforePack: './tools/verify-native.cjs',
   files: [
     'dist/main.cjs', 'dist/preload.cjs', 'dist/host.cjs', 'dist/schema.sql', 'dist/icon.png', 'dist/icon.ico',
-    'dist/renderer/**/*', 'dist/NativeHost.exe',
+    'dist/renderer/**/*', 'dist/NativeHost.exe', 'dist/AssociatedApps',
     '!**/*.map', '!**/*.ts', '!**/*.tsx', '!**/*.pdb', '!**/test{,s}/**',
   ],
   asarUnpack: [
-    'dist/host.cjs', 'dist/schema.sql', 'dist/NativeHost.exe',
+    'dist/host.cjs', 'dist/schema.sql', 'dist/NativeHost.exe', 'dist/AssociatedApps',
     // The utility process starts from a real filesystem path. Keep its whole
     // runtime dependency tree beside it, including ssh2's transitive modules.
     'node_modules/**',
@@ -26,8 +26,8 @@ module.exports = {
   publish: null,
   win: { icon:'build/icons/icon.ico', artifactName: 'Hornet-Remote-Suite-${version}-windows-${arch}.${ext}', target: [{ target: 'nsis', arch: ['x64'] }] },
   nsis: {
-    oneClick: false, perMachine: false, allowElevation: false,
-    selectPerMachineByDefault: false, packElevateHelper: false,
+    oneClick: false, perMachine: true, allowElevation: true,
+    selectPerMachineByDefault: true, packElevateHelper: true,
     allowToChangeInstallationDirectory: true,
     include: 'build/installer.nsh', runAfterFinish: true,
     createDesktopShortcut: true, createStartMenuShortcut: true,

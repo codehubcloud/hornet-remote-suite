@@ -46,8 +46,10 @@ export function FileWorkspace({view}:{view:View}){
  function toggleSync(){if(syncBase.current){stopSync();return;}if(current.current&&remote.current){syncBase.current={local:current.current.path,remote:remote.current};setSync(true);}}
  function remoteChanged(value:string|null){remote.current=value;setRemotePath(value);if(!value)return;if(expectedRemote.current===value){expectedRemote.current=null;return;}if(!syncBase.current)return;const suffix=under(syncBase.current.remote,value);if(suffix===null){stopSync();return;}const destination=[syncBase.current.local,suffix].filter(Boolean).join('/');if(current.current?.path.replaceAll('\\','/')!==destination){expectedLocal.current=destination;void load(destination);}}
  async function run(action:()=>Promise<void>){if(working.current)return;working.current=true;setBusy(true);try{await action();}catch(e){if(alive.current)fail(e);}finally{working.current=false;if(alive.current)setBusy(false);}}
- async function choose(){await run(async()=>{const next=await window.hornet.localFiles.choose();if(!next)return;if(!alive.current){await window.hornet.localFiles.release(next.rootId);return;}stopSync();request.current++;const previous=current.current;current.current=next;setLocal(next);setPath(next.path);setSelected([]);if(previous)await window.hornet.localFiles.release(previous.rootId);});}
+ async function chooseRoot(){const next=await window.hornet.localFiles.choose();if(!next)return;if(!alive.current){await window.hornet.localFiles.release(next.rootId);return;}stopSync();request.current++;const previous=current.current;current.current=next;setLocal(next);setPath(next.path);setSelected([]);if(previous)await window.hornet.localFiles.release(previous.rootId);}
+ async function choose(){await run(chooseRoot);}
  async function compare(direction:TreeRequest['direction'],names?:string[],policy:SyncPolicy='skip'){
+  if(direction==='download'&&!current.current){await chooseRoot();if(!current.current)return;}
   const p=current.current,destination=remote.current;if(!p||!destination)throw new Error(tr("请先选择本地目录并等待远端目录加载。"));
   setNotice(tr("正在扫描目录…"));
   try{const req:TreeRequest={connectionId:view.connectionId,rootId:p.rootId,localPath:p.path,remotePath:destination,direction,names,policy};const next=await window.hornet.treeTransfer.preview(req);compared.current=req;

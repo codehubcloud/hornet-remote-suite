@@ -22,7 +22,7 @@ jobs:
       matrix:
         runner: [windows-latest, ubuntu-22.04, ubuntu-24.04-arm, macos-15-intel, macos-15]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: src
@@ -37,7 +37,7 @@ jobs:
           cache: npm
           cache-dependency-path: src/package-lock.json
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential python3 libgtk-3-0 libnss3 libasound2-dev xvfb fonts-dejavu-core fonts-liberation
+        run: sudo apt-get update && sudo apt-get install -y build-essential libglib2.0-dev python3 libgtk-3-0 libnss3 libasound2-dev xvfb fonts-dejavu-core fonts-liberation
       - run: npm ci
       - if: runner.os == 'Linux'
         run: npm rebuild node-pty
@@ -45,8 +45,20 @@ jobs:
       - run: npm run typecheck && npm run test:locales
       - if: runner.os != 'Windows'
         run: npx vitest run tests/unit/local-terminal.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
-      - run: npx vitest run tests/unit/transfer-date-time.test.ts
+      - run: npx vitest run tests/unit/transfer-date-time.test.ts tests/unit/file-associations.test.ts tests/unit/local-files.test.ts
       - run: npm run build
+      - name: Native associations and recursive folder transfers
+        if: runner.os == 'Linux'
+        run: xvfb-run -a sh -c 'npm run test:associated-apps && npm run test:folder-transfers'
+      - name: Native associations and recursive folder transfers
+        if: runner.os != 'Linux'
+        run: npm run test:associated-apps && npm run test:folder-transfers
+      - name: All-users installer lifecycle on an elevated Windows runner
+        if: runner.os == 'Windows'
+        run: npm run test:installer
+      - name: Windows full test suite
+        if: runner.os == 'Windows'
+        run: npm test
       - name: Check plain and bold underscore pixels
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:terminal-rendering

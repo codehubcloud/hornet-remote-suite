@@ -1,33 +1,10 @@
 ; Reuse electron-builder's localized messages and standard uninstall flow.
 ; A successful interactive install which found the app running skips Finish
 ; and reopens it automatically. A stopped app retains the standard Finish UI.
-; Apply the same current-user-only policy to setup and its generated uninstaller.
 !macro customHeader
-  !include "${BUILD_RESOURCES_DIR}\installer-user-scope.nsh"
   !ifndef BUILD_UNINSTALLER
     !insertmacro HornetInstallerFunctions
   !endif
-!macroend
-
-!macro customInstallMode
-  StrCpy $isForceMachineInstall "0"
-  StrCpy $isForceCurrentInstall "1"
-!macroend
-
-!macro HornetRejectMachineScope
-  ${StdUtils.TestParameter} $R0 "allusers"
-  ${If} $R0 == "true"
-    SetErrorLevel 2
-    Quit
-  ${EndIf}
-!macroend
-
-!macro preInit
-  !insertmacro HornetRejectMachineScope
-!macroend
-
-!macro customUnInit
-  !insertmacro HornetRejectMachineScope
 !macroend
 
 !ifndef BUILD_UNINSTALLER

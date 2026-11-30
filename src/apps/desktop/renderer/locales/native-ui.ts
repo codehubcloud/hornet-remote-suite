@@ -458,4 +458,7 @@ export const nativeUi:Record<string,readonly [string,string,string,string,string
   "使用当前系统账户启动独立交互终端。关闭标签会结束此终端。": ["現在のシステムユーザーで独立した対話型ターミナルを起動します。タブを閉じると終了します。","현재 시스템 사용자로 독립된 대화형 터미널을 시작합니다. 탭을 닫으면 터미널이 종료됩니다.","Startet ein eigenes interaktives Terminal als aktueller Systembenutzer. Das Schließen des Tabs beendet das Terminal.","Lance un terminal interactif indépendant avec le compte système actuel. Fermer l’onglet termine le terminal.","Inicia un terminal interactivo independiente con el usuario actual del sistema. Cerrar la pestaña finaliza el terminal."],
   "不会加载 PowerShell 配置文件或 CMD AutoRun。": ["PowerShell プロファイルと CMD AutoRun は読み込まれません。","PowerShell 프로필과 CMD AutoRun을 로드하지 않습니다.","PowerShell-Profile und CMD AutoRun werden nicht geladen.","Les profils PowerShell et CMD AutoRun ne sont pas chargés.","No se cargan los perfiles de PowerShell ni CMD AutoRun."],
   "未找到可用的本地 Shell。": ["利用可能なローカルシェルが見つかりません。","사용 가능한 로컬 셸이 없습니다.","Keine verfügbare lokale Shell gefunden.","Aucun shell local disponible.","No se encontró ningún shell local disponible."],
+  "打开方式": ["アプリケーションで開く","다음으로 열기","Mit App öffnen","Ouvrir avec","Abrir con"],
+  "无法读取系统关联应用": ["システムの関連付けを読み取れません","시스템 연결 앱을 읽을 수 없습니다","Systemzuordnungen konnten nicht gelesen werden","Impossible de lire les associations système","No se pueden leer las aplicaciones asociadas"],
+  "未找到关联应用": ["関連付けられたアプリがありません","연결된 앱을 찾을 수 없습니다","Keine zugeordneten Apps gefunden","Aucune application associée","No se encontraron aplicaciones asociadas"],
 };
