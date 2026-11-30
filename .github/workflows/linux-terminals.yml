@@ -1,4 +1,4 @@
-name: Verify macOS and Linux file menus and columns
+name: Verify Windows macOS Linux file menus and columns
 on:
   push:
     branches: ['fix/linux-context-menu']
@@ -8,6 +8,8 @@ on:
       - 'src/tools/external-editor-smoke.mjs'
       - 'src/apps/desktop/renderer/TransferTable.tsx'
       - 'src/apps/desktop/renderer/use-column-widths.ts'
+      - 'src/apps/desktop/renderer/TaskList.tsx'
+      - 'src/apps/desktop/renderer/transfer-date-time.ts'
       - 'src/apps/desktop/renderer/style.css'
       - 'src/tools/file-transfer-ui-smoke.mjs'
   workflow_dispatch:
@@ -18,12 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-24.04-arm, macos-15-intel, macos-15]
+        runner: [windows-latest, ubuntu-22.04, ubuntu-24.04-arm, macos-15-intel, macos-15]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     defaults:
       run:
         working-directory: src
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -40,7 +43,9 @@ jobs:
         run: npm rebuild node-pty
       - run: npm run prepare:runtime
       - run: npm run typecheck && npm run test:locales
-      - run: npx vitest run tests/unit/local-terminal.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
+      - if: runner.os != 'Windows'
+        run: npx vitest run tests/unit/local-terminal.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
+      - run: npx vitest run tests/unit/transfer-date-time.test.ts
       - run: npm run build
       - name: Check plain and bold underscore pixels
         if: runner.os == 'Linux'
@@ -60,6 +65,12 @@ jobs:
       - name: Verify macOS transfer dates and resizable columns
         if: runner.os == 'macOS'
         run: npm run test:file-transfers
+      - name: Verify Windows in-app menus, transfer dates and resizable columns
+        if: runner.os == 'Windows'
+        run: npm run test:external-editor && npm run test:file-transfers
+      - name: Verify explicitly requested Windows system file actions
+        if: runner.os == 'Windows'
+        run: npm run test:system-file-menu-ui
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

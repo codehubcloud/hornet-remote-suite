@@ -24,7 +24,7 @@ try{
  let previousPid=0;
  for(let attempt=0;attempt<2;attempt++){
   if(attempt){const path=await page.evaluate(async()=>(await window.hornet.task.list()).find(task=>task.direction==='download'&&task.name==='el2.bin').localPath),inside=relative(await realpath(data),await realpath(path));if(inside==='..'||inside.startsWith('..\\')||inside.startsWith('../')||isAbsolute(inside))throw new Error('Cache fixture outside temporary user data');await unlink(path);}
-  await row.click({button:'right'});await expect.poll(()=>app.evaluate(()=>globalThis.__realMenu.pid)).toBeGreaterThan(0);await expect.poll(()=>app.evaluate(()=>globalThis.__realMenu.pid)).not.toBe(previousPid);
+  await row.click({button:'right'});await page.getByRole('menuitem',{name:'编辑',exact:true}).click();await expect.poll(()=>app.evaluate(()=>globalThis.__realMenu.pid)).toBeGreaterThan(0);await expect.poll(()=>app.evaluate(()=>globalThis.__realMenu.pid)).not.toBe(previousPid);
   const captured=await app.evaluate(()=>globalThis.__realMenu);if(!captured.pid)throw new Error('Native helper did not start');previousPid=captured.pid;
   try{execFileSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',resolve('tools/system-file-menu-smoke.ps1'),'-AttachProcessId',String(captured.pid)],{stdio:'inherit',windowsHide:true});}finally{console.log('Native response: '+JSON.stringify(await app.evaluate(()=>globalThis.__realMenu)));}
   await expect(remote.getByRole('button',{name:'上传编辑内容',exact:true})).toHaveCount(1);await expect(page.locator('.error-banner')).toHaveCount(0);

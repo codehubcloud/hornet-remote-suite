@@ -56,7 +56,7 @@ try{
  await tasks.locator('.task').filter({hasText:'progress.bin'}).click({button:'right'});await expect(page.getByRole('menuitem',{name:'暂停传输',exact:true})).toBeDisabled();await page.getByRole('menuitem',{name:'继续传输',exact:true}).click();
  await expect.poll(()=>page.evaluate(async()=>(await window.hornet.task.list()).find(task=>task.name==='progress.bin')?.state),{timeout:45000}).toBe('succeeded');
  await tasks.getByRole('tab',{name:'日志',exact:true}).click();await expect(transferLog).toContainText('已完成');await tasks.getByRole('tab',{name:/传输/}).click();
- const times=await page.evaluate(async()=>{const task=(await window.hornet.task.list()).find(task=>task.name==='progress.bin');return [task.startedAt,task.updatedAt].map(value=>new Date(value).toLocaleString('zh-CN'));});
+ const times=await page.evaluate(async()=>{const task=(await window.hornet.task.list()).find(task=>task.name==='progress.bin');return [task.startedAt,task.updatedAt].map(value=>(()=>{const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value)),get=type=>parts.find(p=>p.type===type).value;return get('year')+'-'+get('month')+'-'+get('day')+' '+get('hour')+':'+get('minute')+':'+get('second');})());});
  await expect(tasks.locator('.compact-transfer-times').nth(0)).toHaveText('开始时间：'+times[0]);await expect(tasks.locator('.compact-transfer-times').nth(1)).toHaveText('结束时间：'+times[1]);
  await tasks.getByRole('combobox',{name:'任务中心位置',exact:true}).selectOption('bottom');
  await expect(tasks.getByRole('columnheader',{name:'开始时间',exact:true})).toBeVisible();

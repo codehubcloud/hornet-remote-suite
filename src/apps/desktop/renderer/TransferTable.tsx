@@ -1,5 +1,6 @@
 import { useEffect,useRef,useState } from 'react';
-import { t as tr,formatDate } from './i18n';
+import { t as tr } from './i18n';
+import {transferDateTime} from './transfer-date-time';
 import { useStore } from './store';
 import { formatBytes } from './FileView';
 import { TransferProgress,transferDuration,transferStateLabels } from '../../../packages/core/transfer-progress';
@@ -20,7 +21,7 @@ export function TransferTable(){
    <td className="transfer-progress-cell"><span>{m.percent.toFixed(1)}%</span><div className="progress" role="progressbar" aria-label={tr('传输进度')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.percent)}><i style={{width:m.percent+'%'}}/></div><small>{formatBytes(task.transferredBytes)} / {formatBytes(task.totalBytes)}</small></td>
    <td>{formatBytes(task.transferredBytes)} / {formatBytes(task.totalBytes)}</td><td className="transfer-path" title={task.localPath}>{task.localPath??'—'}</td><td className="task-direction" title={tr(task.direction==='upload'?'本地 → 远端':'远端 → 本地')}>{task.direction==='upload'?'→':'←'}</td><td className="transfer-path" title={task.remotePath}>{task.remotePath??'—'}</td>
    <td>{m.speed>0?formatBytes(m.speed)+'/s':'—'}</td><td>{task.state==='succeeded'?'00:00':m.remainingSeconds===undefined?'—':transferDuration(m.remainingSeconds)}</td><td>{transferDuration(m.elapsedSeconds)}</td>
-   <td className="transfer-timestamp">{task.startedAt?formatDate(task.startedAt):'—'}</td><td className="transfer-timestamp">{['succeeded','cancelled','failed'].includes(task.state)?formatDate(task.updatedAt):'—'}</td><td><div className="task-actions">{['queued','running','verifying'].includes(task.state)&&<button onClick={()=>void window.hornet.task.pause(task.taskId,task.revision).catch(s.fail)}>{tr('暂停')}</button>}{['paused','failed'].includes(task.state)&&<button onClick={()=>void window.hornet.task.resume(task.taskId,task.revision).catch(s.fail)}>{tr('恢复')}</button>}{!['succeeded','committing','cancelled'].includes(task.state)&&<button onClick={()=>void window.hornet.task.cancel(task.taskId,task.revision).catch(s.fail)}>{tr('取消')}</button>}</div></td>
+   <td className="transfer-timestamp">{task.startedAt?transferDateTime(task.startedAt):'—'}</td><td className="transfer-timestamp">{['succeeded','cancelled','failed'].includes(task.state)?transferDateTime(task.updatedAt):'—'}</td><td><div className="task-actions">{['queued','running','verifying'].includes(task.state)&&<button onClick={()=>void window.hornet.task.pause(task.taskId,task.revision).catch(s.fail)}>{tr('暂停')}</button>}{['paused','failed'].includes(task.state)&&<button onClick={()=>void window.hornet.task.resume(task.taskId,task.revision).catch(s.fail)}>{tr('恢复')}</button>}{!['succeeded','committing','cancelled'].includes(task.state)&&<button onClick={()=>void window.hornet.task.cancel(task.taskId,task.revision).catch(s.fail)}>{tr('取消')}</button>}</div></td>
   </tr>;
  })}</tbody></table></div></div>;
 }
