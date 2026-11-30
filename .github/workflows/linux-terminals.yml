@@ -1,4 +1,4 @@
-name: Verify Linux terminals
+name: Verify macOS and Linux file menus and columns
 on:
   push:
     branches: ['fix/linux-context-menu']
@@ -6,13 +6,21 @@ on:
       - '.github/workflows/linux-terminals.yml'
       - 'src/apps/desktop/renderer/FileView.tsx'
       - 'src/tools/external-editor-smoke.mjs'
+      - 'src/apps/desktop/renderer/TransferTable.tsx'
+      - 'src/apps/desktop/renderer/use-column-widths.ts'
+      - 'src/apps/desktop/renderer/style.css'
+      - 'src/tools/file-transfer-ui-smoke.mjs'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   linux-terminals:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04-arm, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: src
@@ -25,22 +33,36 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: src/package-lock.json
-      - run: sudo apt-get update && sudo apt-get install -y build-essential python3 libgtk-3-0 libnss3 libasound2-dev xvfb fonts-dejavu-core fonts-liberation
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3 libgtk-3-0 libnss3 libasound2-dev xvfb fonts-dejavu-core fonts-liberation
       - run: npm ci
-      - run: npm rebuild node-pty
+      - if: runner.os == 'Linux'
+        run: npm rebuild node-pty
       - run: npm run prepare:runtime
       - run: npm run typecheck && npm run test:locales
       - run: npx vitest run tests/unit/local-terminal.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
       - run: npm run build
       - name: Check plain and bold underscore pixels
+        if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:terminal-rendering
       - name: Open a real Linux terminal through the desktop dialog
+        if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:local-terminal
       - name: Keep Linux remote file actions in the application context menu
+        if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:external-editor
+      - name: Verify Linux transfer dates and resizable columns
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:file-transfers
+      - name: Keep macOS remote file actions in the application context menu
+        if: runner.os == 'macOS'
+        run: npm run test:external-editor
+      - name: Verify macOS transfer dates and resizable columns
+        if: runner.os == 'macOS'
+        run: npm run test:file-transfers
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: linux-terminal-screenshots
-          path: src/test-results/*terminal*.png
+          name: desktop-file-screenshots-${{ matrix.runner }}
+          path: src/test-results/*.png
           if-no-files-found: ignore
