@@ -1224,3 +1224,9 @@ Windows 使用 SHAssocEnumHandlers/IAssocHandler，macOS 使用 NSWorkspace，Li
 终端侧栏增加 SFTP 目录下载预览和本地目标选择，文件页首次下载目录也可选择目标。目录递归传输沿用内容变化检查、冲突策略、任务队列和空目录处理。
 
 本机 Windows 原生接口测试通过真实系统文本文件应用枚举，并用独立随机扩展名及临时关联程序验证启动和完整中文/空格路径，测试后删除关联。类型、语言、构建与 4 项发布配置测试通过；新增安全边界及目录传输相关 6 个测试文件共 20 项通过、1 项按平台跳过。首次完整测试有目录/ConPTY 超时和工作进程启动超时，相关目录/ConPTY 单独复查已通过，完整结果待跨平台 CI 复核。真实 NSIS 夹具已生成并确认 perMachine=true 与 requireAdministrator；本机测试令牌未提权，明确跳过实际安装/卸载，不自动弹出 UAC，完整流程交由已提权的 Windows CI 执行。本轮尚未重新生成交付安装包或发布。
+
+最终代码 `4e4ddd9c509003f686c6191dc7f2655bb716a26d` 的[跨平台回归 46497983822](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/46497983822) 中，Windows x64、macOS Intel、Linux x64/ARM64 四个目标全部成功，覆盖类型、八语、构建、安全边界、真实系统关联应用枚举与临时应用启动、目录上传下载、共同文件菜单、传输日期和列宽回归。Windows 还通过完整 npm test、真实 NSIS 所有用户冷安装/HKLM 注册、取消保护、静默保护、延后、升级后单次重开、便携版识别、迁移目录与卸载，以及显式原生菜单和缓存丢失重下载。本机桌面用实际回环 SSH/SFTP 验证本地和远端应用子菜单选择、256 KiB 文件下载校验、显式冲突回传，以及终端侧栏目录下载、取消预览、文件页首次选择目标、子目录及空目录保留。
+
+回归发现并修复了本地文件新增菜单项对既有 Shift+F10 默认上传顺序的影响；修复所有用户安装切换 shell context 后延后缓存位置变化，缓存路径仍按当前用户计算。Linux 关联应用启动改为隔离标准流，避免长时间运行的编辑器保留 IPC 管道或向 JSON 输出写入日志；原生测试使用持续运行并输出日志的临时程序验证打开立即返回。Windows 短路径与 macOS 临时目录别名通过规范路径比较；macOS 临时测试应用补充 UTI 声明并等待 LaunchServices 注册完成，随后 Intel 目标通过。
+
+macOS ARM64 目标没有获得托管机器，未执行任何步骤；GitHub 注明 “The job was not acquired by Runner of type hosted even after multiple attempts”，并报告 ARM64 托管机器容量不足。因此该 run 整体为 cancelled，不能记为五目标全通过；本轮仅 macOS Intel 已完成运行验证。任务详情与步骤结果保存于 `src/.cache/association-final-jobs.json`。这些是源码/开发构建与隔离安装夹具检查，没有生成或发布新的交付安装包。
