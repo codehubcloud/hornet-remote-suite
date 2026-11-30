@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtemp,writeFile,readFile,mkdir,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,readFile,mkdir,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve,dirname,basename} from 'node:path';
-const data=await mkdtemp(join(tmpdir(),'hornet-app-assoc-test-')),file=join(data,'space 中文.txt'),marker=join(data,'opened.txt');
+const data=await realpath(await mkdtemp(join(tmpdir(),'hornet-app-assoc-test-'))),file=join(data,'space 中文.txt'),marker=join(data,'opened.txt');
 let env={...process.env,HORNET_ASSOCIATION_MARKER:marker},registration,macBundle;
 const lsregister='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
 const run=(exe,args,input)=>{const result=spawnSync(exe,args,{input,env,encoding:'utf8',windowsHide:true,timeout:30000});if(result.error)throw result.error;assert.equal(result.status,0,result.stderr||result.stdout);return result.stdout.replace(/^\uFEFF/,'');};
@@ -40,11 +40,11 @@ try{
   const app=process.platform==='linux'?apps.find(app=>app.id==='hornet-fixture.desktop'):process.platform==='darwin'?apps.find(app=>app.id===macBundle):apps[0];assert.ok(app,'Private association missing');
   assert.equal(native('open',target,app.id).completed,true);
   const deadline=Date.now()+15000;let opened;while(Date.now()<deadline){try{opened=await readFile(marker,'utf8');break;}catch{await new Promise(r=>setTimeout(r,100));}}
-  assert.equal(opened,target);
+  assert.equal(await realpath(opened),await realpath(target));
  }
  console.log('Native associated applications passed: real enumeration, private association launch and intact Unicode file path.');
 }finally{
  if(macBundle)run(lsregister,['-u',macBundle]);
  if(registration)for(const name of [registration.extension,registration.progId])run('reg.exe',['delete','HKCU\\Software\\Classes\\'+name,'/f']);
- if(dirname(resolve(data))===resolve(tmpdir())&&basename(data).startsWith('hornet-app-assoc-test-'))await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+ if(dirname(resolve(data))===await realpath(tmpdir())&&basename(data).startsWith('hornet-app-assoc-test-'))await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

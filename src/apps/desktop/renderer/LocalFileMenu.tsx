@@ -24,8 +24,8 @@ export function useLocalFileMenu({directory,busy,selected,select,open,rename,rem
  const file=menu?.file,ordinary=file?.kind==='file'||file?.kind==='directory';
  const items:MenuItem[]=[];
  if(file?.kind==='directory')items.push({label:'打开',disabled:busy,action:()=>open(file)});
- if(file?.kind==='file')items.push({label:'打开方式',disabled:busy,children:applications?.length?applications.map(application=>({label:application.name,literal:true,action:()=>void window.hornet.localFiles.openWith(directory!.rootId,file.path,application.id).catch(useStore.getState().fail)})):[{label:applications===null?'正在读取…':applicationError?'无法读取系统关联应用':'未找到关联应用',disabled:true}]});
  if(file&&upload)items.push({label:'上传',disabled:busy||!ordinary,action:()=>upload(menu!.paths)});
+ if(file?.kind==='file')items.push({label:'打开方式',disabled:busy,children:applications?.length?applications.map(application=>({label:application.name,literal:true,action:()=>void window.hornet.localFiles.openWith(directory!.rootId,file.path,application.id).catch(useStore.getState().fail)})):[{label:applications===null?'正在读取…':applicationError?'无法读取系统关联应用':'未找到关联应用',disabled:true}]});
  if(file)items.push(
   {label:'复制',disabled:busy||!ordinary,action:()=>useFileClipboard.getState().set({source:'local',rootId:directory!.rootId,paths:menu!.paths})},
   {label:'重命名',disabled:busy||!ordinary,action:()=>rename(file)},
