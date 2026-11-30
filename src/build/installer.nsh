@@ -1,6 +1,35 @@
 ; Reuse electron-builder's localized messages and standard uninstall flow.
 ; A successful interactive install which found the app running skips Finish
 ; and reopens it automatically. A stopped app retains the standard Finish UI.
+; Apply the same current-user-only policy to setup and its generated uninstaller.
+!macro customHeader
+  !include "${BUILD_RESOURCES_DIR}\installer-user-scope.nsh"
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro HornetInstallerFunctions
+  !endif
+!macroend
+
+!macro customInstallMode
+  StrCpy $isForceMachineInstall "0"
+  StrCpy $isForceCurrentInstall "1"
+!macroend
+
+!macro HornetRejectMachineScope
+  ${StdUtils.TestParameter} $R0 "allusers"
+  ${If} $R0 == "true"
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+!macroend
+
+!macro preInit
+  !insertmacro HornetRejectMachineScope
+!macroend
+
+!macro customUnInit
+  !insertmacro HornetRejectMachineScope
+!macroend
+
 !ifndef BUILD_UNINSTALLER
   Var HornetWasRunning
   Var HornetCloseAttempts
@@ -23,10 +52,6 @@
       ; Clean up registrations left by older installers when manually resumed.
       DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "HornetSetup-${APP_GUID}"
       DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\RunOnce" "!HornetSetup-${APP_GUID}"
-      ReadRegStr $R1 HKCU "Software\${APP_GUID}\PendingInstall" InstallMode
-      ${If} $R1 == "all"
-        !insertmacro setInstallModePerAllUsers
-      ${EndIf}
       ReadRegStr $R1 HKCU "Software\${APP_GUID}\PendingInstall" InstallLocation
       ${If} $R1 != ""
         StrCpy $INSTDIR $R1
@@ -54,7 +79,7 @@
     DeleteRegKey HKCU "Software\${APP_GUID}\PendingInstall"
   !macroend
 
-  !macro customHeader
+  !macro HornetInstallerFunctions
   Function HornetCheckAppRunning
     ; Environment variables pass literal paths, including apostrophes, without
     ; interpolating the directory into PowerShell source. Do not kill by name.

@@ -1196,3 +1196,11 @@ attempt 1 的 Windows 程序启动、SSH/SFTP 和原生组件通过，但安装�
 源码提交 `d66cd0e18e10519ee6fef19d9eda8092940d7966` 的[三平台五目标回归 46421587969](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/46421587969) 全部成功：Windows x64、macOS Intel/Apple Silicon、Linux x64/ARM64 均通过类型、语言资源、时间单测、构建和实际 Electron 桌面回归，统一验证菜单项目、鼠标及键盘打开、无自动下载/系统调用、显式编辑回传、列宽拖动/微调/取消、停靠与刷新恢复、日期字符串及原有真实 SSH/SFTP 传输操作。Windows 额外通过真实系统菜单与缓存删除后的重新下载。早先本机并行运行两项桌面测试时，任务在禁用菜单断言前已经完成，导致时序失败；改为串行运行后通过，五个云端目标也按顺序运行，通过原有全部断言。
 
 元数据及五目标日志保存于 `src/.cache/three-platform-display/`。本次只有源码与开发构建验证，未生成或发布安装包，公开 0.0.44 不包含这些后续修复。
+
+### 2026-11-30：Windows 当前用户安装，不主动触发 UAC（未生成正式安装包）
+
+Windows NSIS 配置显式关闭 allowElevation、selectPerMachineByDefault 和 packElevateHelper，保持安装器/卸载器 asInvoker。使用 customHeader 在供应库模板完成定义后覆盖 initMultiUser，将安装/卸载范围限定于 HKCU 与当前用户；通过 customInstallMode 跳过所有用户选择，拒绝 /allusers，并移除旧的延后安装 InstallMode=all 恢复路径。保留目录选择、占用确认、延后安装和成功后重新打开，默认使用用户 Programs，可选择其他有写权限的目录；不关闭系统 UAC、不调用 runas、不自动改写或卸载旧的机器级安装。
+
+本机测试进程 TokenElevation=false，在普通非提权令牌下生成隔离的真实 NSIS 测试安装器并完成完整回归。新增检查通过：读取实际安装器及安装后卸载器 PE 的 RT_MANIFEST，requestedExecutionLevel 均为 asInvoker；无 resources/elevate.exe；/allusers 退出码 2 且不安装程序文件；常规启动不提供 /currentuser 参数仍保持调用者令牌，安装信息写入 HKCU。测试覆盖旧延后 InstallMode=all 元数据仍按用户模式恢复，以及冷安装、取消保护、静默拒绝关闭应用、延后、升级后单次重开、便携版识别、迁移目录和当前用户卸载完成。卸载检查等待实际程序文件移除，避免只等待自删除引导进程退出。4 项发布配置测试同时通过。
+
+测试未安装或卸载用户的实际 Hornet，未修改系统 UAC、HKLM 或账户权限。所生成的是隔离验收夹具，并非交付给用户的新版 Hornet 安装包；公开 0.0.44 与此前本地安装包均未覆盖，尚需后续正式打包才能获得这些修复。

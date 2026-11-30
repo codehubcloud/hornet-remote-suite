@@ -24,6 +24,25 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class InstallerUI {
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr LoadLibraryEx(string path,IntPtr file,uint flags);
+  [DllImport("kernel32.dll")] static extern IntPtr FindResource(IntPtr module,IntPtr name,IntPtr type);
+  [DllImport("kernel32.dll")] static extern IntPtr LoadResource(IntPtr module,IntPtr resource);
+  [DllImport("kernel32.dll")] static extern IntPtr LockResource(IntPtr resource);
+  [DllImport("kernel32.dll")] static extern uint SizeofResource(IntPtr module,IntPtr resource);
+  [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
+  [DllImport("advapi32.dll",SetLastError=true)] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
+  [DllImport("advapi32.dll",SetLastError=true)] static extern bool GetTokenInformation(IntPtr token,int kind,out int value,int length,out int returned);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  public static bool Elevated(int processId) {
+    IntPtr token;if(!OpenProcessToken(System.Diagnostics.Process.GetProcessById(processId).Handle,8,out token))throw new InvalidOperationException("Cannot inspect test process token");
+    try{int value,length;if(!GetTokenInformation(token,20,out value,4,out length))throw new InvalidOperationException("Cannot read test elevation");return value!=0;}finally{CloseHandle(token);}
+  }
+  public static string Manifest(string path) {
+    var module=LoadLibraryEx(path,IntPtr.Zero,2);if(module==IntPtr.Zero)throw new InvalidOperationException("Cannot load test executable resources");
+    try{var resource=FindResource(module,(IntPtr)1,(IntPtr)24);if(resource==IntPtr.Zero)throw new InvalidOperationException("Test executable manifest missing");
+      var data=new byte[SizeofResource(module,resource)];Marshal.Copy(LockResource(LoadResource(module,resource)),data,0,data.Length);return Encoding.UTF8.GetString(data).TrimEnd('\0');
+    }finally{FreeLibrary(module);}
+  }
   public delegate bool EnumProc(IntPtr window, IntPtr parameter);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr parameter);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr window, EnumProc callback, IntPtr parameter);
@@ -79,12 +98,18 @@ function Wait-Condition([scriptblock]$Condition, [string]$Description, [int]$Sec
 }
 
 function Start-FixtureInstaller([string]$InstallerPath=$script:installer,[switch]$Resume) {
-    $arguments = if ($Resume) { '--hornet-restart-after-install' } else { "/currentuser /D=$installDirectory" }
+    $arguments = if ($Resume) { '--hornet-restart-after-install' } else { "/D=$installDirectory" }
     # A manually resumed wizard needs a visible first page for UI automation.
     $windowStyle = if ($Resume) { 'Normal' } else { 'Hidden' }
     $process = Start-Process -FilePath $InstallerPath -ArgumentList $arguments -WindowStyle $windowStyle -PassThru
     $fixtureProcesses.Add($process)
     $script:installerProcess = $process
+}
+
+function Assert-UserManifest([string]$Path) {
+    $manifest=[xml][InstallerUI]::Manifest($Path)
+    $execution=$manifest.SelectSingleNode("//*[local-name()='requestedExecutionLevel']")
+    if(!$execution -or $execution.level -ne 'asInvoker' -or $execution.uiAccess -eq 'true'){throw "Unexpected elevated execution manifest: $Path"}
 }
 
 function Is-RadioChecked([IntPtr]$Handle) {
@@ -231,6 +256,11 @@ public class FixtureApp {
         if ($LASTEXITCODE -ne 0) { throw 'Fixture installer build failed.' }
     } finally { Pop-Location }
     $script:installer = Join-Path $outputDirectory 'installer.exe'
+    Assert-UserManifest $script:installer
+    if(Test-Path -LiteralPath (Join-Path $unpackedDirectory 'resources\elevate.exe')){throw 'User installer bundled an elevation helper.'}
+    $machineAttempt=Start-Process -FilePath $script:installer -ArgumentList "/S /allusers /D=$installDirectory" -WindowStyle Hidden -PassThru
+    $fixtureProcesses.Add($machineAttempt)
+    if(!$machineAttempt.WaitForExit(30000) -or $machineAttempt.ExitCode -ne 2 -or (Test-Path -LiteralPath (Join-Path $installDirectory ($fixtureName+'.exe')))){throw 'Machine-wide option did not refuse without installation.'}
     $appPath = Join-Path $installDirectory ($fixtureName + '.exe')
     # The old-version uninstaller removes its app directory. Keep the observer
     # outside that directory so a successful upgrade cannot erase the evidence.
@@ -238,6 +268,11 @@ public class FixtureApp {
     # A stopped app must retain the standard Finish page and launch checkbox.
     Start-FixtureInstaller
     $finish = Wait-InstallerPage 'finish'
+    if([InstallerUI]::Elevated($script:installerProcess.Id) -ne [InstallerUI]::Elevated($PID)){throw 'Installer changed the calling user elevation level.'}
+    Assert-UserManifest (Join-Path $installDirectory ('Uninstall '+$fixtureName+'.exe'))
+    $registered=(Get-ItemProperty -LiteralPath ('HKCU:\Software\'+$fixtureGuid) -ErrorAction Stop).InstallLocation
+    if($registered -ne $installDirectory){throw 'Installer did not register for the current user.'}
+    Write-Output 'User-only installer passed: asInvoker setup/uninstall manifests, no elevation helper, rejected /allusers, inherited token and HKCU registration.'
     if (!(Test-Path -LiteralPath $appPath) -or (Test-Path -LiteralPath $marker)) { throw 'Cold install launched early or did not install.' }
     $run = [InstallerUI]::Children($finish) | Where-Object { [InstallerUI]::Text($_) -match '^&?Run ' } | Select-Object -First 1
     if (!$run) { throw 'Normal run-after-finish checkbox is missing.' }
@@ -297,6 +332,8 @@ public class FixtureApp {
     # The user can manually retry the cached installer without signing out or
     # rebooting. The application updater is tested separately across restarts.
     Stop-Process -Id $runningApp.Id -Force
+    # Legacy deferred metadata must not restore an all-users install mode.
+    Set-ItemProperty -LiteralPath ('HKCU:\Software\'+$fixtureGuid+'\PendingInstall') -Name InstallMode -Value 'all'
     Start-Sleep -Milliseconds 1000 # Allow the old setup mutex to be released.
     Write-Output ('Resuming cached fixture: '+$cachedInstaller)
     Start-FixtureInstaller -InstallerPath $cachedInstaller -Resume
@@ -372,6 +409,8 @@ public class FixtureApp {
     if (Test-Path -LiteralPath $uninstaller) {
         $cleanup = Start-Process -FilePath $uninstaller -ArgumentList '/S' -WindowStyle Hidden -PassThru
         if (!$cleanup.WaitForExit(30000)) { throw "Fixture uninstall timed out; retained $fixtureRoot" }
+        if ($cleanup.ExitCode -ne 0) { throw 'Current-user uninstaller failed.' }
+        Wait-Condition { !(Test-Path -LiteralPath (Join-Path $installDirectory ($fixtureName+'.exe'))) } 'current-user uninstall completion' 30
     }
     # Cache cleanup is limited to this test's unique NSIS GUID directory.
     $cacheBase=[IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA ($fixtureName+'\Installer'))).TrimEnd('\')+'\'

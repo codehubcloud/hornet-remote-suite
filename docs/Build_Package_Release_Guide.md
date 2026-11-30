@@ -200,6 +200,8 @@ PowerShell 5.1 不会因为外部命令返回非零退出码自动停止后续�
 
 默认输出包括 `release/win-unpacked/Hornet Remote Suite.exe` 和 `release/Hornet-Remote-Suite-<版本>-windows-x64.exe`。NSIS 支持选择安装目录及创建快捷方式，配置中不删除用户应用数据。
 
+Windows 新安装器仅支持当前用户安装，默认使用用户的 Programs 目录，也可选择其他有写权限的目录。安装器和卸载器采用 asInvoker，不自动申请管理员权限；关闭自动提权、不捆绑 elevate.exe，拒绝 /allusers，并忽略旧的全用户安装模式及延后安装中的全用户标记。旧的系统级安装不会被自动卸载或覆盖。不要通过关闭系统 UAC 来实现免提权安装。`test:installer` 使用隔离的真实 NSIS 安装程序检查执行清单、令牌权限、HKCU 注册、全用户参数拒绝，以及原有安装、升级、延后和卸载流程。
+
 交付给用户的是带版本号的 EXE 安装程序；`win-unpacked` 用于运行与验收，不是单文件便携版。`test:package` 检查解包应用，不能代替安装器行为验收。Windows 本机补充运行与 verify 阶段相同的真实服务及安装器测试：
 
 ```powershell

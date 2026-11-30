@@ -26,7 +26,9 @@ module.exports = {
   publish: null,
   win: { icon:'build/icons/icon.ico', artifactName: 'Hornet-Remote-Suite-${version}-windows-${arch}.${ext}', target: [{ target: 'nsis', arch: ['x64'] }] },
   nsis: {
-    oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true,
+    oneClick: false, perMachine: false, allowElevation: false,
+    selectPerMachineByDefault: false, packElevateHelper: false,
+    allowToChangeInstallationDirectory: true,
     include: 'build/installer.nsh', runAfterFinish: true,
     createDesktopShortcut: true, createStartMenuShortcut: true,
     shortcutName: 'Hornet Remote Suite', deleteAppDataOnUninstall: false,
