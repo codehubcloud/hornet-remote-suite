@@ -122,7 +122,11 @@
   FunctionEnd
 
   Function HornetDeferInstall
+    ; Deferred setup belongs to the invoking user's cache even when the
+    ; installation itself uses the all-users shell context.
+    SetShellVarContext current
     StrCpy $HornetDeferredDirectory "$LOCALAPPDATA\${APP_FILENAME}\Installer\${APP_GUID}"
+    SetShellVarContext all
     ClearErrors
     CreateDirectory "$HornetDeferredDirectory"
     ${If} ${Errors}
