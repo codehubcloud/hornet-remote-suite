@@ -272,6 +272,17 @@ jobs:
       - name: Test advanced menu actions on Linux
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:advanced-menus:package
+      - name: Retain Windows installer diagnostics after a failed build check
+        if: failure() && runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-installer-diagnostics-${{ github.run_attempt }}
+          path: |
+            src/release/*.exe
+            src/test-results/installer-files-in-use.png
+          if-no-files-found: ignore
+          retention-days: 1
+          compression-level: 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: installers-${{ matrix.platform }}-${{ matrix.arch }}

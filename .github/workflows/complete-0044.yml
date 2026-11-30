@@ -1,0 +1,334 @@
+name: Complete 0.0.44 verified Windows publication
+'on':
+  push:
+    branches:
+      - release/0.0.44
+    paths:
+      - .github/workflows/complete-0044.yml
+  workflow_dispatch:
+    inputs:
+      allow_public_source_release:
+        description: Authorize publishing after unchanged-input checks and complete Windows validation
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: binary-release-0.0.44
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      version: 0.0.44
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify identical application inputs and four complete native results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_PUBLIC_SOURCE_RELEASE: >-
+            ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_public_source_release) || (github.event_name == 'push' && github.ref ==
+            'refs/heads/release/0.0.44') }}
+        run: |-
+          node <<'NODE'
+          const {execFileSync}=require('node:child_process');
+          (async()=>{
+           if(process.env.ALLOW_PUBLIC_SOURCE_RELEASE!=='true')throw Error('Explicit release authorization required');
+           const baseline='a9668acea7797a13ef35014566f8ec3e06d941cf',runId=46372516235;
+           const changed=execFileSync('git',['diff','--name-only',baseline,'HEAD'],{encoding:'utf8'}).trim().split(/\r?\n/).filter(Boolean);
+           const allowed=new Set(['.github/workflows/complete-0044.yml','.github/workflows/release.yml','src/tools/installer-smoke.ps1','src/VALIDATION.md']);
+           if(changed.some(path=>!allowed.has(path)))throw Error('Application or build inputs changed: '+changed.join(', '));
+           const pkg=require('./src/package.json'),lock=require('./src/package-lock.json');
+           if(pkg.version!=='0.0.44'||lock.version!==pkg.version||lock.packages[''].version!==pkg.version)throw Error('Unexpected release metadata');
+           (await import('./src/tools/release-notes.mjs')).releaseNotesBody(require('./src/release-notes.json'),pkg.version);
+           const api=async path=>{const response=await fetch('https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY+'/'+path,{headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'}});if(!response.ok)throw Error('Baseline lookup failed: '+response.status);return response.json();};
+           const run=await api('actions/runs/'+runId),{jobs}=await api('actions/runs/'+runId+'/jobs?per_page=100');
+           if(run.head_sha!==baseline||!jobs.some(job=>job.name==='verify'&&job.conclusion==='success'))throw Error('Baseline source verification is missing');
+           const required=['build (macos-15-intel, mac, x64)','build (macos-15, mac, arm64)','build (ubuntu-22.04, linux, x64)','build (ubuntu-24.04-arm, linux, arm64)'];
+           for(const name of required){const job=jobs.find(job=>job.name===name);if(job?.conclusion!=='success')throw Error('Full native verification missing: '+name);for(const pattern of [/Test both file panes/,/Test the native local shell dialog/,/Test interface zoom and system file actions/,/Test mixed workspace grids/,/Test closable workbench tabs/])if(!job.steps.some(step=>pattern.test(step.name)&&step.conclusion==='success'))throw Error('Required file regression missing: '+name+' '+pattern);}
+           const {artifacts}=await api('actions/runs/'+runId+'/artifacts?per_page=100');
+           const names=artifacts.map(artifact=>artifact.name).sort(),expected=['installers-linux-arm64','installers-linux-x64','installers-mac-arm64','installers-mac-x64'].sort();
+           if(JSON.stringify(names)!==JSON.stringify(expected)||artifacts.some(artifact=>artifact.expired||!artifact.size_in_bytes))throw Error('Expected four retained, fully validated native artifacts');
+           console.log('Application, dependency lock, runtime and packaging inputs exactly match '+baseline+'.');
+           console.log('Four native targets and all baseline verification passed. Only the installer test harness, failure diagnostics and this completion workflow changed.');
+          })().catch(error=>{console.error(error);process.exitCode=1;});
+          NODE
+  build:
+    needs: verify
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            platform: win
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: src
+        shell: bash
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.21.0
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+      - name: Linux packaging and headless UI dependencies
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y build-essential python3 libarchive-tools libfuse2 libgtk-3-0 libnss3 libasound2-dev xvfb
+          xdotool fonts-dejavu-core fonts-liberation fonts-noto-cjk
+      - run: npm ci
+      - name: Build the Linux PTY adapter for the target CPU
+        if: runner.os == 'Linux'
+        run: npm rebuild node-pty
+      - run: npm run prepare:runtime
+      - name: Test Unix local shell drivers
+        if: runner.os != 'Windows'
+        run: >-
+          npx --no-install vitest run tests/unit/credential-encryption.test.ts tests/unit/profile-credentials.test.ts
+          tests/unit/identity-store.test.ts tests/unit/connection-attempt.test.ts tests/unit/local-terminal.test.ts tests/unit/local-directory.test.ts
+          tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts
+      - name: Check Linux underscore pixels at multiple display scales
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:terminal-rendering
+      - run: npm run build:release
+      - name: Build installers without automatic publishing
+        run: npx --no-install electron-builder --config electron-builder.cjs --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+      - name: Test actual packaged application
+        if: runner.os != 'Linux'
+        run: npm run test:package
+      - name: Test both file panes and context actions in the packaged app
+        if: runner.os != 'Linux'
+        run: npm run test:file-transfers:package
+      - name: Test both file panes and context actions on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:file-transfers:package
+      - name: Test interface zoom and system file actions in packaged applications
+        env:
+          HORNET_PACKAGED_EXECUTABLE: >-
+            ${{ matrix.platform == 'win' && format('{0}/src/release/win-unpacked/Hornet Remote Suite.exe', github.workspace) || matrix.platform ==
+            'mac' && matrix.arch == 'arm64' && format('{0}/src/release/mac-arm64/Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite',
+            github.workspace) || matrix.platform == 'mac' && format('{0}/src/release/mac/Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite',
+            github.workspace) || matrix.arch == 'arm64' && format('{0}/src/release/linux-arm64-unpacked/hornet-remote-suite', github.workspace) ||
+            format('{0}/src/release/linux-unpacked/hornet-remote-suite', github.workspace) }}
+        run: |
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            xvfb-run -a npm run test:interface-zoom
+            xvfb-run -a npm run test:external-editor
+          else
+            npm run test:interface-zoom
+            npm run test:external-editor
+          fi
+      - name: Test actual Windows Shell file menu from the packaged helper
+        if: runner.os == 'Windows'
+        env:
+          HORNET_NATIVE_HOST_EXECUTABLE: ${{ github.workspace }}/src/release/win-unpacked/resources/app.asar.unpacked/dist/NativeHost.exe
+        run: npm run test:system-file-menu
+      - name: Test Windows installer startup confirmation with the packaged app
+        if: runner.os == 'Windows'
+        env:
+          HORNET_PACKAGED_EXECUTABLE: ${{ github.workspace }}/src/release/win-unpacked/Hornet Remote Suite.exe
+          HORNET_INSTALLER_EXECUTABLE: ${{ github.workspace }}/src/release/Hornet-Remote-Suite-${{ needs.verify.outputs.version }}-windows-x64.exe
+        run: npm run test:installer:startup
+      - name: Test real binary file menus and missing-cache recovery through the app
+        if: runner.os == 'Windows'
+        env:
+          HORNET_PACKAGED_EXECUTABLE: ${{ github.workspace }}/src/release/win-unpacked/Hornet Remote Suite.exe
+        run: npm run test:system-file-menu-ui
+      - name: Test upgrade from the legacy Windows database
+        if: runner.os != 'Linux'
+        env:
+          HORNET_SMOKE_SCHEMA_EOL: crlf
+        run: npm run test:package
+      - name: Test actual packaged application on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:package
+      - name: Test upgrade from the legacy Windows database on Linux
+        if: runner.os == 'Linux'
+        env:
+          HORNET_SMOKE_SCHEMA_EOL: crlf
+        run: xvfb-run -a npm run test:package
+      - name: Test terminal clipboard and context menu in the packaged app
+        if: runner.os != 'Linux'
+        run: npm run test:clipboard:package
+      - name: Test terminal pane tabs and live session continuity
+        if: runner.os != 'Linux'
+        run: npm run test:terminal-tabs:package
+      - name: Test terminal pane tabs and live session continuity on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:terminal-tabs:package
+      - name: Test dragging terminal and file tabs in the packaged app
+        if: runner.os != 'Linux'
+        run: npm run test:tab-reorder:package
+      - name: Test dragging terminal and file tabs on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:tab-reorder:package
+      - name: Test sidebar resizing and live terminal continuity
+        if: runner.os != 'Linux'
+        run: npm run test:sidebar-resize:package
+      - name: Test sidebar resizing and live terminal continuity on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:sidebar-resize:package
+      - name: Test mixed workspace grids, drag placement and row-column resizing
+        if: runner.os != 'Linux'
+        run: npm run test:grid-split:package
+      - name: Test mixed workspace grids and row-column resizing on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:grid-split:package
+      - name: Test closable workbench tabs and live session continuity
+        if: runner.os != 'Linux'
+        run: npm run test:workbench-tab:package
+      - name: Test closable workbench tabs and live session continuity on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:workbench-tab:package
+      - name: Test the native local shell dialog in the packaged app
+        if: runner.os != 'Linux'
+        env:
+          HORNET_PACKAGED_EXECUTABLE: >-
+            ${{ matrix.platform == 'win' && format('{0}/src/release/win-unpacked/Hornet Remote Suite.exe', github.workspace) || matrix.arch == 'arm64'
+            && format('{0}/src/release/mac-arm64/Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite', github.workspace) ||
+            format('{0}/src/release/mac/Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite', github.workspace) }}
+        run: npm run test:local-terminal
+      - name: Test the native local shell dialog on Linux
+        if: runner.os == 'Linux'
+        env:
+          HORNET_PACKAGED_EXECUTABLE: >-
+            ${{ matrix.arch == 'arm64' && format('{0}/src/release/linux-arm64-unpacked/hornet-remote-suite', github.workspace) ||
+            format('{0}/src/release/linux-unpacked/hornet-remote-suite', github.workspace) }}
+        run: xvfb-run -a npm run test:local-terminal
+      - name: Test integrated title bar and transparent logo
+        if: runner.os != 'Linux'
+        run: npm run test:titlebar:package
+      - name: Test integrated title bar and transparent logo on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:titlebar:package
+      - name: Test real native directory chooser on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:file-dialogs:package
+      - name: Test terminal clipboard and context menu on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:clipboard:package
+      - name: Test SSH packet loss and disconnected terminal recovery
+        if: runner.os != 'Linux'
+        run: npm run test:terminal-disconnect:package
+      - name: Test SSH packet loss and disconnected terminal recovery on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:terminal-disconnect:package
+      - name: Test session tab commands and saved credentials
+        if: runner.os != 'Linux'
+        run: npm run test:session-tabs:package
+      - name: Test session tab commands and saved credentials on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:session-tabs:package
+      - name: Test ordinary-user master-password storage without a Linux keyring
+        if: runner.os == 'Linux'
+        env:
+          HORNET_PACKAGED_EXECUTABLE: >-
+            ${{ matrix.arch == 'arm64' && format('{0}/src/release/linux-arm64-unpacked/hornet-remote-suite', github.workspace) ||
+            format('{0}/src/release/linux-unpacked/hornet-remote-suite', github.workspace) }}
+        run: xvfb-run -a npm run test:linux-master-password
+      - name: Test saved password masking and explicit reveal in the packaged app
+        if: runner.os != 'Linux'
+        run: npm run test:profile-password:package
+      - name: Test saved password masking and explicit reveal on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:profile-password:package
+      - name: Test quick commands, toolbars and session properties
+        if: runner.os != 'Linux'
+        run: npm run test:xshell-workspace:package
+      - name: Test quick commands, toolbars and session properties on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:xshell-workspace:package
+      - name: Test help, PDF and update checks
+        if: runner.os != 'Linux'
+        run: npm run test:help:package
+      - name: Test help, PDF and update checks on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:help:package
+      - name: Test transfer verification and backend responsiveness in the packaged app
+        if: runner.os != 'Linux'
+        run: npm run test:transfer-reliability:package
+      - name: Test transfer verification and backend responsiveness on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:transfer-reliability:package
+      - name: Test exit with a nonresponsive backend
+        if: runner.os != 'Linux'
+        run: npm run test:shutdown:package
+      - name: Test exit with a nonresponsive backend on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:shutdown:package
+      - name: Test advanced menu actions in the packaged app
+        if: runner.os != 'Linux'
+        run: npm run test:advanced-menus:package
+      - name: Test advanced menu actions on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:advanced-menus:package
+      - name: Retain Windows installer diagnostics after a failed build check
+        if: failure() && runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-installer-diagnostics-${{ github.run_attempt }}
+          path: |
+            src/release/*.exe
+            src/test-results/installer-files-in-use.png
+          if-no-files-found: ignore
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: installers-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            src/release/*.exe
+            src/release/*.dmg
+            src/release/*.AppImage
+            src/release/*.deb
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+  publish:
+    needs:
+      - verify
+      - build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.21.0
+      - name: Download the four fully verified unchanged native targets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: 46372516235
+          github-token: ${{ github.token }}
+          pattern: installers-*
+          merge-multiple: true
+          path: src/release-assets
+      - name: Download the fully verified Windows installer
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: installers-win-x64
+          path: src/release-assets
+      - name: Publish the complete verified seven-installer set
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+        run: node tools/publish-release.mjs release-assets

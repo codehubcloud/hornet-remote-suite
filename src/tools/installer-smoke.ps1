@@ -27,6 +27,7 @@ public static class InstallerUI {
   public delegate bool EnumProc(IntPtr window, IntPtr parameter);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr parameter);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr window, EnumProc callback, IntPtr parameter);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
   [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
@@ -45,6 +46,7 @@ public static class InstallerUI {
   }
   public static string Text(IntPtr window) {var text=new StringBuilder(4096);GetWindowText(window,text,text.Capacity);return text.ToString();}
   public static IntPtr[] Windows(string title) {var found=new List<IntPtr>();EnumWindows((w,p)=>{if(IsWindowVisible(w)&&Text(w).Contains(title))found.Add(w);return true;},IntPtr.Zero);return found.ToArray();}
+  public static IntPtr[] ProcessWindows(uint processId) {var found=new List<IntPtr>();EnumWindows((w,p)=>{uint owner;GetWindowThreadProcessId(w,out owner);if(owner==processId)found.Add(w);return true;},IntPtr.Zero);return found.ToArray();}
   public static IntPtr[] Children(IntPtr window) {var found=new List<IntPtr>();EnumChildWindows(window,(w,p)=>{if(IsWindowVisible(w))found.Add(w);return true;},IntPtr.Zero);return found.ToArray();}
   public static void CloseFixtureDialogs(string title) {EnumWindows((w,p)=>{if(Text(w).Contains(title))PostMessage(w,0x10,IntPtr.Zero,IntPtr.Zero);return true;},IntPtr.Zero);}
   public static void ClickControl(IntPtr window) {PostMessage(window,0xF5,IntPtr.Zero,IntPtr.Zero);}
@@ -162,6 +164,23 @@ if ($StartupProbeInstaller) {
         if (!$probe.WaitForExit(15000) -or $probe.ExitCode -ne 2) { throw 'Real installer did not cancel without installation.' }
         Write-Output 'Real installer startup confirmation passed: running genuine app in a different directory; Cancel only, no Next/Install click.'
     } catch {
+        $probe.Refresh()
+        Write-Host ('Startup installer state: pid='+$probe.Id+'; exited='+$probe.HasExited+'; exitCode='+$(if($probe.HasExited){$probe.ExitCode}else{'running'}))
+        $probeProcessIds=New-Object 'System.Collections.Generic.HashSet[uint32]'
+        [void]$probeProcessIds.Add([uint32]$probe.Id)
+        # Observe only this disposable installer's process tree, including
+        # hidden NSIS error dialogs which a title-based wait cannot discover.
+        for($level=0;$level -lt 4;$level++) {
+            $ownedProcesses=@(Get-CimInstance Win32_Process -Filter (($probeProcessIds | ForEach-Object { 'ProcessId = '+$_+' OR ParentProcessId = '+$_ }) -join ' OR ') -ErrorAction SilentlyContinue)
+            foreach($ownedProcess in $ownedProcesses){[void]$probeProcessIds.Add([uint32]$ownedProcess.ProcessId)}
+        }
+        foreach($ownedProcess in $ownedProcesses) {
+            Write-Host ('Startup process: pid='+$ownedProcess.ProcessId+'; parent='+$ownedProcess.ParentProcessId+'; name='+$ownedProcess.Name)
+            foreach($window in [InstallerUI]::ProcessWindows([uint32]$ownedProcess.ProcessId)) {
+                $controls=([InstallerUI]::Children($window) | ForEach-Object { [InstallerUI]::Text($_) }) -join ' | '
+                Write-Host ('Startup window: visible='+[InstallerUI]::IsWindowVisible($window)+'; title='+[InstallerUI]::Text($window)+'; controls='+$controls)
+            }
+        }
         if (Test-Path -LiteralPath $env:HORNET_INSTALLER_DIAGNOSTICS) { Get-Content -LiteralPath $env:HORNET_INSTALLER_DIAGNOSTICS | Write-Host }
         throw
     } finally {
