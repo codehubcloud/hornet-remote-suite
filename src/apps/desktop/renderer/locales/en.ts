@@ -56,7 +56,7 @@ export const english:Record<string,string> = {
 "正在准备传输…":"Preparing transfer…",
 "文件操作":"File actions",
 "传输日志":"Transfer log",
-"经过时间":"Elapsed time",
+"消耗时间":"Elapsed time",
 "预计剩余时间":"Time remaining",
 "速度":"Speed",
 "远程路径":"Remote path",

@@ -8,7 +8,7 @@ export function TransferTable(){
  useEffect(()=>{const timer=setInterval(()=>tick(value=>value+1),500);return()=>clearInterval(timer);},[]);
  const now=Date.now();progress.current.prune(s.tasks);
  if(!s.tasks.length)return <div className="task-body"><div className="no-tasks">{tr('暂无传输任务。上传和下载会在此显示进度。')}</div></div>;
- return <div className="task-body"><div className="transfer-table-scroll"><table className="transfer-table" aria-label={tr('文件传输列表')}><thead><tr>{['名称','状态','进度','大小','本地路径','方向','远程路径','速度','预计剩余时间','经过时间','开始时间','结束时间','操作'].map(label=><th key={label}>{tr(label)}</th>)}</tr></thead><tbody>{s.tasks.map(task=>{
+ return <div className="task-body"><div className="transfer-table-scroll"><table className="transfer-table" aria-label={tr('文件传输列表')}><thead><tr>{['名称','状态','进度','大小','本地路径','方向','远程路径','速度','预计剩余时间','消耗时间','开始时间','结束时间','操作'].map(label=><th key={label}>{tr(label)}</th>)}</tr></thead><tbody>{s.tasks.map(task=>{
   const m=progress.current.sample(task,now);
   return <tr className="task" key={task.taskId} data-task-id={task.taskId}>
    <td title={task.name}><strong>{task.name}</strong></td>

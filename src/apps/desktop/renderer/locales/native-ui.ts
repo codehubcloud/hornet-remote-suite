@@ -37,7 +37,7 @@ export const nativeUi:Record<string,readonly [string,string,string,string,string
 "正在准备传输…":["転送を準備中…","전송 준비 중…","Übertragung wird vorbereitet…","Préparation du transfert…","Preparando transferencia…"],
 "文件操作":["ファイル操作","파일 작업","Dateiaktionen","Actions sur le fichier","Acciones de archivo"],
 "传输日志":["転送ログ","전송 로그","Übertragungsprotokoll","Journal des transferts","Registro de transferencias"],
-"经过时间":["経過時間","경과 시간","Verstrichene Zeit","Temps écoulé","Tiempo transcurrido"],
+"消耗时间":["経過時間","경과 시간","Verstrichene Zeit","Temps écoulé","Tiempo transcurrido"],
 "预计剩余时间":["残り時間","예상 남은 시간","Restzeit","Temps restant","Tiempo restante"],
 "速度":["速度","속도","Geschwindigkeit","Vitesse","Velocidad"],
 "远程路径":["リモートパス","원격 경로","Entfernter Pfad","Chemin distant","Ruta remota"],
