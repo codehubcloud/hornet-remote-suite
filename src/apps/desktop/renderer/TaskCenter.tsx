@@ -1,7 +1,7 @@
 import { t as tr,formatDate } from './i18n';
 import { useWorkspacePreferences } from './workspace-preferences';
 import { useTransferActivity } from './transfer-queue';
-import { activeTransferStates,clearableTransferStates,transferStateLabels } from '../../../packages/core/transfer-progress';
+import { activeTransferStates,clearableTransferStates,transferStateLabels,transferControls } from '../../../packages/core/transfer-progress';
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from './store';
@@ -37,6 +37,12 @@ export function TaskCenter({activeId,quiet=false}:{activeId:string;quiet?:boolea
  const gesture=useRef<{kind:'move'|'resize';x:number;y:number;layout:Layout;original:Layout;floating:boolean}|null>(null);
  const tasks=useStore(s=>s.tasks),active=tasks.filter(t=>['queued','running','verifying','committing','pausing'].includes(t.state)).length;
  const clearHistory=(taskId?:string)=>{void window.hornet.task.clearHistory(taskId).catch(useStore.getState().fail);};
+ const menuTask=menu?.taskId?tasks.find(task=>task.taskId===menu.taskId):undefined;
+ const controls=transferControls(menuTask?.state??'');
+ const control=(action:'pause'|'resume'|'cancel')=>{
+  const task=useStore.getState().tasks.find(task=>task.taskId===menu?.taskId);
+  if(task&&transferControls(task.state)[action])void window.hornet.task[action](task.taskId,task.revision).catch(useStore.getState().fail);
+ };
  useLayoutEffect(()=>{setLayout(value=>fit({...value,dock:preferredDock}));},[activeId,preferredDock]);
  useEffect(()=>{if(!activity.requests)return;setLayout(value=>fit({...value,dock:preferredDock,collapsed:false,height:Math.max(190,value.height)}));setTab('transfers');if(!useWorkspacePreferences.getState().value.transferQueue)useWorkspacePreferences.getState().change({transferQueue:true});},[activity.requests]);
  useEffect(()=>{
@@ -102,7 +108,12 @@ export function TaskCenter({activeId,quiet=false}:{activeId:string;quiet?:boolea
   {menu&&<ContextMenu label="任务中心" x={menu.x} y={menu.y} anchor={panel.current??undefined} dismiss={()=>{setMenu(undefined);panel.current?.focus({preventScroll:true});}} items={tab==='log'?[
    {label:'清空日志',disabled:!journal.length,action:()=>setJournal([])},
   ]:[
-   ...(menu.taskId?[{label:'清除此条记录',disabled:!tasks.some(task=>task.taskId===menu.taskId&&clearableTransferStates.has(task.state)),action:()=>clearHistory(menu.taskId)}]:[]),
+   ...(menu.taskId?[
+    {label:'暂停传输',disabled:!controls.pause,action:()=>control('pause')},
+    {label:menuTask?.state==='failed'?'重试传输':'继续传输',disabled:!controls.resume,action:()=>control('resume')},
+    {label:'终止传输',disabled:!controls.cancel,action:()=>control('cancel')},
+   ]:[]),
+   ...(menu.taskId?[{label:'清除此条记录',separator:true,disabled:!tasks.some(task=>task.taskId===menu.taskId&&clearableTransferStates.has(task.state)),action:()=>clearHistory(menu.taskId)}]:[]),
    {label:'清除传输历史',disabled:!tasks.some(task=>clearableTransferStates.has(task.state)),action:()=>clearHistory()},
   ]}/>}
  </section>;

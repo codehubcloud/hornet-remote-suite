@@ -27,6 +27,14 @@ try{
  await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();
  const terminal=page.locator('.terminal-cell.selected'),input=terminal.locator('.xterm-helper-textarea');await expect(input).toBeAttached();await input.focus();
  await expect.poll(()=>server.shellSizes.length).toBeGreaterThan(0);
+ // The fixture initially records the requested PTY size (120 columns), before
+ // xterm has fitted the connected layout. Complete a zoom/restore round trip
+ // and wait for both resize messages before taking the comparison baseline.
+ await page.evaluate(()=>document.fonts.ready.then(()=>{}));
+ const initialColumns=server.shellSizes[0][1].cols;
+ await press('=');await expect.poll(level).toBe(0.5);await expect.poll(()=>server.shellSizes[0][1].cols).toBeLessThan(initialColumns);
+ const fittedZoomColumns=server.shellSizes[0][1].cols;
+ await press('0');await expect.poll(level).toBe(0);await expect.poll(()=>server.shellSizes[0][1].cols).toBeGreaterThan(fittedZoomColumns);
  const columns=server.shellSizes[0][1].cols,wire=JSON.stringify(server.shellInputs),terminalId=await terminal.getAttribute('data-terminal-id');
  await terminal.evaluate(node=>{window.__zoomXterm=node.querySelector('.xterm');});
  await press('=');await expect.poll(level).toBe(0.5);await expect.poll(()=>server.shellSizes[0][1].cols).toBeLessThan(columns);

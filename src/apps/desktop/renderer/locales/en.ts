@@ -1,5 +1,9 @@
 // Application copy only. Never translate user names, paths or terminal output.
 export const english:Record<string,string> = {
+"暂停传输":"Pause transfer",
+"继续传输":"Resume transfer",
+"终止传输":"Stop transfer",
+"重试传输":"Retry transfer",
 "欢迎":"Welcome",
 "◈ 欢迎":"◈ Welcome",
 "用本地编辑器打开":"Open with local editor",

@@ -1,5 +1,9 @@
 // Traditional Chinese application copy; user data is never converted.
 export const traditionalChinese:Record<string,string> = {
+"暂停传输":"暫停傳輸",
+"继续传输":"繼續傳輸",
+"终止传输":"終止傳輸",
+"重试传输":"重試傳輸",
 "欢迎":"歡迎",
 "◈ 欢迎":"◈ 歡迎",
 "用本地编辑器打开":"用本機編輯器開啟",

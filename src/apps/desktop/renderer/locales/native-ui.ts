@@ -1,6 +1,10 @@
 // Reviewed interface copy. Detailed protocol help falls back to the English catalog.
 // Columns: Japanese, Korean, German, French, Spanish. Keep user data out of this table.
 export const nativeUi:Record<string,readonly [string,string,string,string,string]>={
+"暂停传输":["転送を一時停止","전송 일시 중지","Übertragung pausieren","Suspendre le transfert","Pausar transferencia"],
+"继续传输":["転送を再開","전송 재개","Übertragung fortsetzen","Reprendre le transfert","Reanudar transferencia"],
+"终止传输":["転送を中止","전송 중단","Übertragung stoppen","Arrêter le transfert","Detener transferencia"],
+"重试传输":["転送を再試行","전송 재시도","Übertragung wiederholen","Réessayer le transfert","Reintentar transferencia"],
 "欢迎":["ようこそ","환영","Willkommen","Bienvenue","Bienvenida"],
 "◈ 欢迎":["◈ ようこそ","◈ 환영","◈ Willkommen","◈ Bienvenue","◈ Bienvenida"],
 "用本地编辑器打开":["ローカルエディターで開く","로컬 편집기로 열기","Mit lokalem Editor öffnen","Ouvrir avec un éditeur local","Abrir con editor local"],

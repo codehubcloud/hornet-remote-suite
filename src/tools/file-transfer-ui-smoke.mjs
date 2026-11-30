@@ -45,18 +45,18 @@ try{
  await expect.poll(()=>page.evaluate(async()=>(await window.hornet.task.list()).some(task=>task.name==='progress.bin'&&task.state==='running'&&task.transferredBytes>0)),{timeout:30000}).toBe(true);
  await expect(tasks).toContainText(/(?:KiB|MiB)\/s/);await screenshot('test-results/file-transfer-progress.png');
  await tasks.locator('.task').filter({hasText:'progress.bin'}).click({button:'right'});
- await expect(page.getByRole('menuitem',{name:'清除此条记录',exact:true})).toBeDisabled();await expect(page.getByRole('menuitem',{name:'清除传输历史',exact:true})).toBeDisabled();await page.keyboard.press('Escape');
+ await expect(page.getByRole('menuitem',{name:'清除此条记录',exact:true})).toBeDisabled();await expect(page.getByRole('menuitem',{name:'清除传输历史',exact:true})).toBeDisabled();await expect(page.getByRole('menuitem',{name:'暂停传输',exact:true})).toBeEnabled();await expect(page.getByRole('menuitem',{name:'继续传输',exact:true})).toBeDisabled();await expect(page.getByRole('menuitem',{name:'终止传输',exact:true})).toBeEnabled();await page.getByRole('menuitem',{name:'暂停传输',exact:true}).click();
  // Pause before clearing the log so completion cannot race with menu interaction
  // on faster CI runners. Resume explicitly to produce new states afterwards.
- expect(await page.evaluate(async()=>{const cleared=await window.hornet.task.clearHistory(),task=(await window.hornet.task.list()).find(task=>task.name==='progress.bin');await window.hornet.task.pause(task.taskId,task.revision);return cleared;})).toEqual([]);
+ expect(await page.evaluate(()=>window.hornet.task.clearHistory())).toEqual([]);
  await expect.poll(()=>page.evaluate(async()=>(await window.hornet.task.list()).find(task=>task.name==='progress.bin')?.state)).toBe('paused');
  await tasks.getByRole('tab',{name:'日志',exact:true}).click();const transferLog=tasks.getByRole('log');await expect(transferLog).toContainText('progress.bin');await transferLog.click({button:'right'});
  await expect(page.getByRole('menuitem',{name:'清除传输历史',exact:true})).toHaveCount(0);await page.getByRole('menuitem',{name:'清空日志',exact:true}).click();await expect(transferLog).toBeEmpty();
  expect((await page.evaluate(()=>window.hornet.task.list())).some(task=>task.name==='progress.bin')).toBe(true);await tasks.getByRole('tab',{name:/传输/}).click();
- await tasks.locator('.task').filter({hasText:'progress.bin'}).getByRole('button',{name:'恢复',exact:true}).click();
+ await tasks.locator('.task').filter({hasText:'progress.bin'}).click({button:'right'});await expect(page.getByRole('menuitem',{name:'暂停传输',exact:true})).toBeDisabled();await page.getByRole('menuitem',{name:'继续传输',exact:true}).click();
  await expect.poll(()=>page.evaluate(async()=>(await window.hornet.task.list()).find(task=>task.name==='progress.bin')?.state),{timeout:45000}).toBe('succeeded');
  await tasks.getByRole('tab',{name:'日志',exact:true}).click();await expect(transferLog).toContainText('已完成');await tasks.getByRole('tab',{name:/传输/}).click();
- await tasks.locator('.task').filter({hasText:'progress.bin'}).click({button:'right'});await page.getByRole('menuitem',{name:'清除此条记录',exact:true}).click();await expect(tasks.locator('.task')).toHaveCount(0);
+ await tasks.locator('.task').filter({hasText:'progress.bin'}).click({button:'right'});for(const name of ['暂停传输','继续传输','终止传输'])await expect(page.getByRole('menuitem',{name,exact:true})).toBeDisabled();await page.getByRole('menuitem',{name:'清除此条记录',exact:true}).click();await expect(tasks.locator('.task')).toHaveCount(0);
  await tasks.getByRole('button',{name:'刷新任务',exact:true}).click();await expect(tasks.locator('.task')).toHaveCount(0);expect(await page.evaluate(()=>window.hornet.task.list())).toEqual([]);
  await page.getByRole('button',{name:'打开文件',exact:true}).click();await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},local);
  await expect(tasks).toHaveAttribute('data-dock','bottom');await expect(tasks.locator('.task')).toHaveCount(0);
@@ -120,6 +120,10 @@ try{
  await tasks.getByRole('tab',{name:'日志',exact:true}).click();await expect(transferLog).toContainText('已完成');await transferLog.click({button:'right'});await screenshot('test-results/task-log-context-menu.png');await page.getByRole('menuitem',{name:'清空日志',exact:true}).click();await expect(transferLog).toBeEmpty();
  await tasks.getByRole('button',{name:'刷新任务',exact:true}).click();await tasks.getByRole('tab',{name:/传输/}).click();await tasks.getByRole('tab',{name:'日志',exact:true}).click();await expect(transferLog).toBeEmpty();
  await tasks.focus();await page.keyboard.press('Shift+F10');await expect(page.getByRole('menuitem',{name:'清空日志',exact:true})).toBeDisabled();await page.keyboard.press('Escape');
- console.log('Transfer UI passed: terminal sidebar queue without terminal height loss, file-page bottom grid, live throughput and progress, button/drag conflicts, guarded overwrite, keep both, skip all, cancel batch, directory policies, split resizing, context-menu history and log clearing, continued logging after clearing and active-task protection.');
+ const stoppedFile=join(data,'stop-menu.bin');await writeFile(stoppedFile,Buffer.alloc(8*1024*1024,0x5a));await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},stoppedFile);
+ const stopping=await page.evaluate(async()=>{const profile=(await window.hornet.profiles.list())[0],lease=await window.hornet.connection.open(profile.profileId,'files'),grant=await window.hornet.file.choose('upload'),task=await window.hornet.transfer.start(lease.connectionId,'upload',grant.pathGrantId,'/stop-menu.bin',crypto.randomUUID());return {taskId:task.taskId,leaseId:lease.leaseId};});
+ await expect.poll(()=>page.evaluate(async id=>(await window.hornet.task.list()).find(task=>task.taskId===id)?.transferredBytes??0,stopping.taskId),{timeout:30000}).toBeGreaterThan(0);
+ await tasks.locator('[data-task-id="'+stopping.taskId+'"]').click({button:'right'});await page.getByRole('menuitem',{name:'终止传输',exact:true}).click();await expect.poll(()=>page.evaluate(async id=>(await window.hornet.task.list()).find(task=>task.taskId===id)?.state,stopping.taskId)).toBe('cancelled');expect(server.files.has('/stop-menu.bin')).toBe(false);await page.evaluate(id=>window.hornet.connection.release(id),stopping.leaseId);
+ console.log('Transfer UI passed: context-menu pause/resume/stop with real transfers and state guards, queue geometry, destination conflicts, directory policies, history and log clearing.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/file-transfer-ui-failure.png'}).catch(()=>{});throw error;}
 finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
