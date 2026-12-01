@@ -60,7 +60,11 @@ try{
  server.setShellTitle(1003,'Remote title fixture');await item(a,'显示终端标题');await expect(tab(c)).toContainText('Remote title fixture');await item(a,'显示终端标题');
  await sub(a,'新选项卡组','移动到选项卡组 2');await expect(page.locator('.terminal-cell:visible')).toHaveCount(1);
  await item(a,'关闭其他选项卡');await expect(page.locator('.terminal-cell')).toHaveCount(1);expect(await page.locator('.terminal-cell').getAttribute('data-terminal-id')).toBe(first);
- await open(a);await expect(titleMenu().getByRole('menuitem',{name:'关闭所有选项卡',exact:true})).toBeDisabled();await page.keyboard.press('Escape');await expect(page.locator('.terminal-cell')).toHaveCount(1);await item(a,'锁');
+ await open(a);await expect(titleMenu().getByRole('menuitem',{name:'关闭所有选项卡',exact:true})).toBeDisabled();
+ // A clamped menu can open a submenu under the stationary pointer. Test
+ // Escape from a focused root item, rather than backing out of that submenu.
+ const lockedItem=titleMenu().getByRole('menuitem',{name:'锁',exact:true});await lockedItem.hover();await lockedItem.focus();await expect(lockedItem).toBeFocused();await expect(titleMenu().locator('.nested-menu')).toHaveCount(0);
+ await page.keyboard.press('Escape');await expect(titleMenu()).toHaveCount(0);await expect(page.locator('.terminal-cell')).toHaveCount(1);await item(a,'锁');
  await page.keyboard.press('Shift+Alt+N');await expect(page.locator('.tabs .tab').filter({hasText:'新选项卡'})).toHaveCount(1);await page.keyboard.press('Control+Shift+F4');await expect(page.locator('.tabs .tab').filter({hasText:'新选项卡'})).toHaveCount(0);
  await item(a,'关闭');await expect(page.locator('.terminal-cell')).toHaveCount(0);server.disconnect();
  await expect.poll(async()=>{try{profile=await page.evaluate(profile=>window.hornet.profiles.save({...profile,name:'Saved fixture edited'},profile.revision),profile);return true;}catch(error){if(!error.message.includes('PROFILE_BUSY'))throw error;return false;}}).toBe(true);
