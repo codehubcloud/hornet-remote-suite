@@ -2,7 +2,7 @@ import { _electron as electron,expect as baseExpect } from '@playwright/test';
 import { mkdtemp,rm,mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join,resolve } from 'node:path';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 const expect=baseExpect.configure({timeout:20000});
 const data=await mkdtemp(join(tmpdir(),'hornet-welcome-'));
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
@@ -12,7 +12,7 @@ let app,page;
 try{
  await mkdir('test-results',{recursive:true});
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});
- page=await app.firstWindow();await dismissStartupSessions(page);
+ page=await app.firstWindow();await dismissStartupSessions(page,app);
  await app.evaluate(({BrowserWindow})=>{for(const win of BrowserWindow.getAllWindows()){win.webContents.setBackgroundThrottling(false);win.showInactive();}});
  const tab=page.locator('.workspace [data-workbench-tab]'),home=page.getByRole('region',{name:'快速开始',exact:true});
  const menu=async(group,item)=>{await page.getByRole('navigation',{name:'应用菜单'}).getByRole('button',{name:group,exact:true}).click();await page.getByRole('menuitem',{name:item,exact:true}).click();};
@@ -34,4 +34,4 @@ try{
  await menu('查看','欢迎');await expect(tab).toHaveCount(1);await expect(home).toBeVisible();await page.screenshot({path:'test-results/workbench-closable-tab.png'});
  console.log('Welcome tab passed: right-hand tab, close/reopen, keyboard/menu close, empty workspace, blank/tool tabs, close-all, unchanged live terminal and input.');
 }catch(error){if(page)await page.screenshot({path:'test-results/workbench-tab-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { mkdtemp,mkdir,writeFile,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 
 if(process.platform!=='linux')throw new Error('Run this native picker check on Linux with Xvfb and xdotool.');
 const run=promisify(execFile);
@@ -24,7 +24,7 @@ try{
  const page=await app.firstWindow();page.setDefaultTimeout(15000);
  await app.evaluate(({dialog})=>{const show=dialog.showOpenDialog.bind(dialog);dialog.showOpenDialog=async(...args)=>{const result=await show(...args);console.log('Native chooser response:',JSON.stringify(result));return result;};});
  await app.evaluate(({BrowserWindow,app})=>{BrowserWindow.getAllWindows()[0].show();if(app.commandLine.getSwitchValue('xdg-portal-required-version')!=='999')throw new Error('Local native picker was not configured before startup.');});
- await dismissStartupSessions(page);
+ await dismissStartupSessions(page,app);
  async function open(){
   // Exercise real IPC and the OS dialog without fabricating picker results.
   await page.evaluate(()=>{
@@ -62,6 +62,6 @@ try{
  await run('scrot',[resolve('test-results/native-picker-failure.png')],{timeout:10000}).catch(()=>{});
  throw error;
 }finally{
- if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
+ if(app)await closeTestApplication(app);
  await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

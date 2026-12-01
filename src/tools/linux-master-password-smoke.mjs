@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp,mkdir,readFile,rm,stat } from 'node:fs/promises';
 import { join,resolve,sep } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 
 if(process.platform!=='linux'||process.getuid?.()===0)throw new Error('Run this test as an ordinary Linux user, without sudo.');
 const expect=baseExpect.configure({timeout:20000});
@@ -23,7 +23,7 @@ async function launch(initial=false){
   if(safeStorage.getSelectedStorageBackend()!=='basic_text')throw Error('Expected the real no-keyring backend');
   for(const window of BrowserWindow.getAllWindows()){window.webContents.setBackgroundThrottling(false);window.showInactive();}
  });
- if(initial)await dismissStartupSessions(page);else await expect(page.getByRole('region',{name:'快速开始',exact:true})).toBeVisible();
+ if(initial)await dismissStartupSessions(page,app);else await expect(page.getByRole('region',{name:'快速开始',exact:true})).toBeVisible();
 }
 const quick=async(name='Master password fixture')=>{await page.getByLabel('快速连接地址',{exact:true}).fill(name);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();};
 const unlockDialog=()=>page.getByRole('dialog',{name:'解锁凭据库',exact:true});
@@ -40,7 +40,7 @@ try{
  const vaultPath=join(directory,'credentials','vault.json'),keyPath=join(directory,'credentials','master-key.json');
  const vault=await readFile(vaultPath,'utf8'),keyFile=await readFile(keyPath,'utf8');expect(vault).toContain('master-v1:');expect(vault).not.toContain('test-password');expect(keyFile).not.toContain(master);expect((await stat(keyPath)).mode&0o777).toBe(0o600);expect((await stat(vaultPath)).mode&0o777).toBe(0o600);
  await quick();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();await expect(page.locator('.terminal-cell.selected')).toContainText('fixture ready');expect(server.authCount).toBe(1);await expect(page.getByLabel('认证信息',{exact:true})).toHaveCount(0);
- await app.evaluate(({app})=>app.exit(0));app=undefined;await launch();
+ await closeTestApplication(app);app=undefined;await launch();
  expect(await page.evaluate(()=>window.hornet.credentialStore.status())).toMatchObject({mode:'master-password',unlocked:false});await quick();let unlock=unlockDialog();await expect(unlock).toBeVisible();
  await unlock.getByLabel('主密码',{exact:true}).fill('wrong master password');await unlock.getByRole('button',{name:'解锁',exact:true}).click();await expect(unlock.getByRole('alert')).toContainText('主密码不正确');expect(server.authCount).toBe(1);
  await unlock.getByLabel('主密码',{exact:true}).fill(master);await unlock.getByRole('button',{name:'解锁',exact:true}).click();await expect(unlock).toBeHidden();await expect(page.locator('.terminal-cell.selected')).toContainText('fixture ready');await expect.poll(()=>server.authCount).toBe(2);await expect(page.getByLabel('认证信息',{exact:true})).toHaveCount(0);
@@ -59,4 +59,4 @@ try{
  await page.screenshot({path:'test-results/linux-master-password.png'});
  console.log('Ordinary-user Linux master-password storage passed: real basic_text backend, encrypted persistence, cancellation rollback, restart unlock, wrong password, one unlock per process, SSH auto-login and relocking.');
 }catch(error){if(app)await page.screenshot({path:'test-results/linux-master-password-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();if(!resolve(directory).startsWith(resolve(tmpdir())+sep))throw Error('Unexpected test directory');await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();if(!resolve(directory).startsWith(resolve(tmpdir())+sep))throw Error('Unexpected test directory');await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

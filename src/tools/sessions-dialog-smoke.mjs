@@ -4,7 +4,7 @@ import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { dismissStartupGuide } from './session-dialog-helper.mjs';
+import {dismissStartupGuide,closeTestApplication} from './session-dialog-helper.mjs';
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/sessions-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
 const server=await createRequire(import.meta.url)(resolve('test-results/sessions-fixture.cjs')).sshFixture();
@@ -60,4 +60,4 @@ try{
  await expect(page.locator('.terminal-host')).toBeVisible();await expect.poll(()=>server.shellCount).toBe(1);
  expect(errors).toEqual([]);console.log('Sessions dialog smoke passed: default startup, opt-out persistence, reopen, CRUD, folder hierarchy, search/sort, bilingual UI and a real localhost SSH connection.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/sessions-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

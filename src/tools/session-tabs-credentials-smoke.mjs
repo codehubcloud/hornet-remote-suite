@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp,mkdir,readFile,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 const expect=baseExpect.configure({timeout:30000});
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/tab-credentials-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
@@ -15,7 +15,7 @@ let executable=process.env.HORNET_PACKAGED_EXECUTABLE;
 if(!executable&&process.argv.includes('--packaged'))executable=process.platform==='win32'?resolve('release/win-unpacked/Hornet Remote Suite.exe'):process.platform==='darwin'?resolve('release',process.arch==='arm64'?'mac-arm64':'mac','Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite'):resolve('release',process.arch==='arm64'?'linux-arm64-unpacked':'linux-unpacked','hornet-remote-suite');
 let app,page;const errors=[];
 async function launch(){
- app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});page=await app.firstWindow();page.setDefaultTimeout(30000);await page.locator('.app-shell').waitFor();if(await page.evaluate(()=>localStorage.getItem('hornet.sessions.showOnStartup')!=='false'))await dismissStartupSessions(page);
+ app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});page=await app.firstWindow();page.setDefaultTimeout(30000);await page.locator('.app-shell').waitFor();if(await page.evaluate(()=>localStorage.getItem('hornet.sessions.showOnStartup')!=='false'))await dismissStartupSessions(page,app);
  // Windows uses the real OS encryption. Headless runners without a keyring
  // use a deterministic fixture, confined to this temporary profile.
  const nativeKeyring=await app.evaluate(({safeStorage,BrowserWindow})=>{
@@ -65,7 +65,7 @@ try{
  await item(a,'关闭');await expect(page.locator('.terminal-cell')).toHaveCount(0);server.disconnect();
  await expect.poll(async()=>{try{profile=await page.evaluate(profile=>window.hornet.profiles.save({...profile,name:'Saved fixture edited'},profile.revision),profile);return true;}catch(error){if(!error.message.includes('PROFILE_BUSY'))throw error;return false;}}).toBe(true);
  expect(await page.evaluate(id=>window.hornet.profiles.credentialStatus(id),profile.profileId)).toEqual({saved:true});
- const exited=app.waitForEvent('close');await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await exited;await launch();await quick('Saved fixture edited');await expect(page.locator('.terminal-cell')).toContainText('fixture ready');await expect(page.getByLabel('认证信息',{exact:true})).toHaveCount(0);expect(server.authCount).toBe(3);
+ const exited=app.waitForEvent('close');await closeTestApplication(app);await exited;await launch();await quick('Saved fixture edited');await expect(page.locator('.terminal-cell')).toContainText('fixture ready');await expect(page.getByLabel('认证信息',{exact:true})).toHaveCount(0);expect(server.authCount).toBe(3);
  expect(await page.locator('.tab-number').count()).toBe(1);expect(await page.locator('.tab-state-icon').count()).toBe(1);
  if(!executable){const current=await page.locator('[data-tab-view-id]').getAttribute('data-tab-view-id');await open(current);await page.screenshot({path:'test-results/xshell-tab-context-menu.png'});await page.keyboard.press('Escape');}
  if(process.platform==='win32'){
@@ -77,6 +77,6 @@ try{
  expect(errors).toEqual([]);await expect(page.locator('.error-banner')).toHaveCount(0);
  console.log('Session tabs and credentials passed: encrypted credentials, unavailable-keyring rollback, restart auto-login, independent duplication vs shared channels, groups, lock/close protection, colors, title/number/status preferences and blank-tab shortcut.');
 }finally{
- if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
+ if(app)await closeTestApplication(app);
  await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

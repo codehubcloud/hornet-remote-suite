@@ -1,3 +1,4 @@
+import {closeTestApplication} from './session-dialog-helper.mjs';
 import { _electron as electron,expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp,rm,readdir } from 'node:fs/promises';
@@ -31,6 +32,6 @@ try{
  if(target.some(name=>/\.exe$/i.test(name)))throw Error('Startup cancellation installed an executable.');
  console.log('Actual packaged Electron remained running and responsive after setup cancellation; isolated target unchanged.');
 }finally{
- if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
+ if(app)await closeTestApplication(app);
  await rm(data,{recursive:true,force:true,maxRetries:10,retryDelay:300});
 }

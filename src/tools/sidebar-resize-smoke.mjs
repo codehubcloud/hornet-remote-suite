@@ -2,7 +2,7 @@ import { _electron as electron,expect as baseExpect } from '@playwright/test';
 import { mkdtemp,rm,mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join,resolve } from 'node:path';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 const expect=baseExpect.configure({timeout:15000});
 const data=await mkdtemp(join(tmpdir(),'hornet-sidebar-'));
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
@@ -11,7 +11,7 @@ if(!executable&&process.argv.includes('--packaged'))executable=process.platform=
 let app,page;
 try{
  await mkdir('test-results',{recursive:true});
- app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});page=await app.firstWindow();await dismissStartupSessions(page);
+ app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});page=await app.firstWindow();await dismissStartupSessions(page,app);
  await app.evaluate(({BrowserWindow})=>{for(const win of BrowserWindow.getAllWindows()){win.webContents.setBackgroundThrottling(false);win.showInactive();}});
  const sidebar=page.locator('.sidebar'),splitter=page.getByRole('separator',{name:'调整连接管理栏宽度',exact:true});
  const width=async()=>Math.round((await sidebar.boundingBox()).width);
@@ -59,4 +59,4 @@ try{
  await page.screenshot({path:'test-results/sidebar-resize.png'});
  console.log('Sidebar resize passed: mouse drag, limits, keyboard, reset, hide/show, reload, window constraints and live terminal continuity.');
 }catch(error){if(page)await page.screenshot({path:'test-results/sidebar-resize-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

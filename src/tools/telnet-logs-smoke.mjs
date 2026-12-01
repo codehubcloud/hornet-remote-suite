@@ -1,4 +1,4 @@
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 import { _electron as electron,expect } from '@playwright/test';
 import { mkdtemp,mkdir,readFile,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
@@ -12,7 +12,7 @@ const data=await mkdtemp(join(tmpdir(),'hornet-telnet-ui-')),plain=join(data,'pl
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try{
- app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page);page.setDefaultTimeout(15000);
+ app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page,app);page.setDefaultTimeout(15000);
  await app.evaluate(({dialog},paths)=>{globalThis.__logDefaults=[];dialog.showSaveDialog=async(_window,options)=>{const now=new Date(),pad=n=>String(n).padStart(2,'0');globalThis.__logDefaults.push({path:options.defaultPath,localSeconds:[now.getFullYear(),pad(now.getMonth()+1),pad(now.getDate()),pad(now.getHours()),pad(now.getMinutes()),pad(now.getSeconds())].join('-')});return {canceled:false,filePath:paths.shift()};};},[plain,raw]);
  const menu=async(group,item)=>{await page.getByRole('navigation',{name:'应用菜单'}).getByRole('button',{name:group,exact:true}).click();await page.getByRole('menuitem',{name:item,exact:true}).click();};
  await page.getByLabel('快速连接地址',{exact:true}).fill('telnet://127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();
@@ -36,4 +36,4 @@ try{
  await page.locator('.tabs').getByRole('button',{name:'关闭 Telnet fixture',exact:true}).click();await page.reload();const restored=await page.evaluate(()=>window.hornet.profiles.list());if(restored[0]?.protocol!=='telnet')throw new Error('Protocol lost on reload');
  console.log('Telnet/logs desktop smoke passed: saved profiles, no SSH auth/SFTP, independent panes, selected command, hidden-pane recording, text/raw bytes, auto-stop, stop preserves terminal.');
 }catch(error){console.error(error);if(app)await (await app.firstWindow()).screenshot({path:'test-results/telnet-logs-failure.png'}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0));await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

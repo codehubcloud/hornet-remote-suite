@@ -4,7 +4,7 @@ import {join,resolve,dirname,basename} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createRequire} from 'node:module';
 import {build} from 'esbuild';
-import {dismissStartupSessions} from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 const expect=defaultExpect.configure({timeout:30000});
 await mkdir('test-results',{recursive:true});await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/folder-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
 const server=await createRequire(import.meta.url)(resolve('test-results/folder-fixture.cjs')).sshFixture({atomicRename:true,remoteHash:'supported'});
@@ -17,7 +17,7 @@ const env={...process.env,HORNET_USER_DATA:join(data,'user-data'),HORNET_SMOKE:'
 async function choose(path){await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},path);}
 async function contents(path){try{return await readFile(path,'utf8');}catch{return '';}}
 try{
- app=await electron.launch({args:process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});page=await app.firstWindow();page.setDefaultTimeout(30000);await dismissStartupSessions(page);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ app=await electron.launch({args:process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});page=await app.firstWindow();page.setDefaultTimeout(30000);await dismissStartupSessions(page,app);const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();await page.getByLabel('名称',{exact:true}).fill('Folder fixture');await page.getByRole('button',{name:'保存并连接',exact:true}).click();await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();
  const preview=page.getByRole('dialog',{name:'目录传输预览',exact:true});
  const compact=page.locator('.files-compact'),folder=compact.getByRole('row').filter({hasText:'bundle 中文'});await choose(compactTarget);
@@ -30,4 +30,4 @@ try{
  await expect.poll(()=>page.evaluate(async()=>(await window.hornet.task.list()).every(task=>task.state==='succeeded'))).toBe(true);expect(errors).toEqual([]);await expect(page.locator('.error-banner')).toHaveCount(0);await page.screenshot({path:'test-results/folder-transfers.png'});
  console.log('Recursive folder UI passed: compact preview/cancel/download, first workspace download without a selected target, folder upload, nested Unicode paths and empty directories.');
 }catch(error){if(page)await page.screenshot({path:'test-results/folder-transfers-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();if(dirname(resolve(data))===resolve(tmpdir())&&basename(data).startsWith('hornet-folder-ui-'))await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();if(dirname(resolve(data))===resolve(tmpdir())&&basename(data).startsWith('hornet-folder-ui-'))await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

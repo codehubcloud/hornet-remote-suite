@@ -2,14 +2,14 @@ import {_electron as electron,expect} from '@playwright/test';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {dismissStartupSessions} from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 const data=await mkdtemp(join(tmpdir(),'hornet-connection-order-'));
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try{
  const executable=process.env.HORNET_PACKAGED_EXECUTABLE;
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});
- let page=await app.firstWindow();await dismissStartupSessions(page);
+ let page=await app.firstWindow();await dismissStartupSessions(page,app);
  await page.evaluate(async()=>{for(const name of ['Order A','Order B','Order C'])await window.hornet.profiles.save({profileId:crypto.randomUUID(),revision:0,name,host:'127.0.0.1',port:22,username:'tester',group:'默认分组',authType:'password'},0);});
  await page.reload();await expect(page.locator('.sidebar')).toBeVisible();
  const rows=()=>page.locator('.host[data-profile-id]');
@@ -22,7 +22,7 @@ try{
  await page.getByRole('textbox',{name:'搜索主机',exact:true}).fill('Order');await drag('Order B','Order A',false);
  await expect.poll(names).toEqual(['Order B','Order A','Order C']);
  await page.reload();await expect.poll(names).toEqual(['Order B','Order A','Order C']);
- await app.evaluate(({app})=>app.exit(0));app=null;
+ await closeTestApplication(app);app=null;
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});page=await app.firstWindow();await expect(page.locator('.sidebar')).toBeVisible();await expect.poll(names).toEqual(['Order B','Order A','Order C']);
  console.log('Connection ordering passed: real mouse drag in both directions, filtering, reload and application restart.');
-}finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+}finally{if(app)await closeTestApplication(app);await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

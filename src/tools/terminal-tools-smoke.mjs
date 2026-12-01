@@ -1,4 +1,4 @@
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 import { _electron as electron,expect } from '@playwright/test';
 import { mkdtemp,mkdir,readFile,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
@@ -12,7 +12,7 @@ const data=await mkdtemp(join(tmpdir(),'hornet-terminal-tools-')),output=join(da
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try{
- app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page);page.setDefaultTimeout(15000);
+ app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page,app);page.setDefaultTimeout(15000);
  await app.evaluate(({dialog},path)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:path});},output);
  const menu=async(group,item)=>{await page.getByRole('navigation',{name:'应用菜单'}).getByRole('button',{name:group,exact:true}).click();await page.getByRole('menuitem',{name:item,exact:true}).click();};
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();
@@ -37,4 +37,4 @@ try{
  await page.reload();await menu('工具','选项…');await expect(settings.getByLabel('终端字号',{exact:true})).toHaveValue('18');await expect(settings.getByLabel('终端配色',{exact:true})).toHaveValue('solarized');
  console.log('Terminal tools smoke passed: settings persist without shell restart, commands reach only selected shell, command restore, actual exported text.');
 }catch(error){console.error(error);if(app)await (await app.firstWindow()).screenshot({path:'test-results/terminal-tools-failure.png'}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0));await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

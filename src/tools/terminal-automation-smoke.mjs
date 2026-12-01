@@ -4,14 +4,14 @@ import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/automation-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
 const server=await createRequire(import.meta.url)(resolve('test-results/automation-fixture.cjs')).sshFixture();
 const data=await mkdtemp(join(tmpdir(),'hornet-automation-')),env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try{
- app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();page.setDefaultTimeout(15000);await dismissStartupSessions(page);
+ app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();page.setDefaultTimeout(15000);await dismissStartupSessions(page,app);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const menu=async(group,item)=>{await page.locator('.reference-menubar').getByRole('button',{name:group,exact:true}).click();await page.getByRole('menuitem',{name:item,exact:true}).click();};
  const quick=async(address)=>{await page.getByLabel('快速连接地址',{exact:true}).fill(address);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();};
@@ -39,4 +39,4 @@ try{
  const id=await page.locator('.terminal-cell.selected').getAttribute('data-terminal-id');await page.evaluate(id=>window.hornet.terminal.close(id),id);await expect(script.getByRole('status')).toContainText('脚本已停止');await expect(script.getByRole('button',{name:'运行脚本',exact:true})).toBeDisabled();expect(errors).toEqual([]);
  console.log('Terminal automation passed: saved GBK session, isolated script send/wait/delay, persistence, timeout/cancel/close, runtime encoding switch and reconnect reset.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/automation-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

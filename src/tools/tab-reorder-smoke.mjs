@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp,mkdir,rm } from 'node:fs/promises';
 import { join,resolve,sep } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/tab-reorder-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
@@ -16,7 +16,7 @@ if(!executable&&process.argv.includes('--packaged'))executable=process.platform=
 let app;
 try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});
- const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);
+ const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page,app);
  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.webContents.setBackgroundThrottling(false);window.showInactive();}});
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.evaluate(()=>{window.__tabDragEvents=[];for(const type of ['dragstart','dragover','drop','dragend'])document.addEventListener(type,event=>{window.__tabDragEvents.push({type,id:event.target.closest?.('[data-tab-view-id]')?.dataset.tabViewId,x:event.clientX,y:event.clientY,accepted:event.defaultPrevented});window.__tabDragEvents=window.__tabDragEvents.slice(-40);});});
@@ -72,7 +72,7 @@ try{
  console.log('Tab drag ordering passed: mixed files/terminals, both directions, cancellation, edge scrolling, unrelated drops, active view and live sessions preserved, pane-local sorting, cross-pane isolation, locked tabs and close buttons.');
 }catch(error){if(app){const page=await app.firstWindow();console.log(await page.evaluate(()=>window.__tabDragEvents).catch(()=>[]));await page.screenshot({path:'test-results/tab-reorder-failure.png',timeout:5000}).catch(()=>{});}throw error;}
 finally{
- if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();
+ if(app)await closeTestApplication(app);await server.close();
  if(!resolve(directory).startsWith(resolve(tmpdir())+sep))throw new Error('Unexpected test directory');
  await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

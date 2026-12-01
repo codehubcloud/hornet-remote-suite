@@ -5,7 +5,7 @@ import { mkdtemp,mkdir,writeFile,readFile,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createConnection } from 'node:net';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/advanced-menus-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
 const server=await createRequire(import.meta.url)(resolve('test-results/advanced-menus-fixture.cjs')).sshFixture({directoryReadDelayMs:2000}),data=await mkdtemp(join(tmpdir(),'hornet-menu-'));
@@ -16,7 +16,7 @@ const readyText=async path=>{try{return await readFile(path,'utf8');}catch(error
 try{
  let executable=process.env.HORNET_PACKAGED_EXECUTABLE;
  if(!executable&&process.argv.includes('--packaged'))executable=process.platform==='win32'?resolve('release/win-unpacked/Hornet Remote Suite.exe'):process.platform==='darwin'?resolve('release',process.arch==='arm64'?'mac-arm64':'mac','Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite'):resolve('release',process.arch==='arm64'?'linux-arm64-unpacked':'linux-unpacked','hornet-remote-suite');
- app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});let page=await app.firstWindow();page.setDefaultTimeout(20000);page.on('pageerror',error=>errors.push(error.message));await dismissStartupSessions(page);
+ app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});let page=await app.firstWindow();page.setDefaultTimeout(20000);page.on('pageerror',error=>errors.push(error.message));await dismissStartupSessions(page,app);
  await app.evaluate(({BrowserWindow})=>{for(const win of BrowserWindow.getAllWindows()){win.webContents.setBackgroundThrottling(false);win.showInactive();}});
  const menu=async(group,item,target=page)=>{await target.getByRole('navigation',{name:'应用菜单'}).getByRole('button',{name:group,exact:true}).click();await target.getByRole('menuitem',{name:item,exact:true}).click();};
  const fullscreenChecked=async value=>{
@@ -49,4 +49,4 @@ try{
  await expect(page.getByRole('radio',{name:'选择打印作业menu-job',exact:true})).toBeVisible();await page.getByRole('radio',{name:'选择打印作业menu-job',exact:true}).check();await app.evaluate(({dialog},path)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:path});},join(data,'print-export.txt'));await menu('文件','另存为');await expect.poll(()=>readyText(join(data,'print-export.txt'))).toBe(body.toString());await page.getByRole('group',{name:'打印队列筛选',exact:true}).getByRole('button',{name:'fixture（1）',exact:true}).click();await menu('队列','设置为默认队列');expect(await page.evaluate(async()=>(await window.hornet.print.status()).defaultQueue)).toBe('fixture');await menu('工具','日志查看器');await expect(page.getByRole('region',{name:'日志查看器',exact:true})).toContainText('Received');await page.evaluate(()=>window.hornet.print.stop());page.once('dialog',dialog=>dialog.accept());await menu('队列','删除所有作业');await expect(page.getByRole('radio',{name:'选择打印作业menu-job',exact:true})).toHaveCount(0);
  expect(errors).toEqual([]);await page.screenshot({path:'test-results/advanced-menus.png'});console.log('Advanced menu smoke passed: native fullscreen, key mappings/highlights/triggers, known hosts, live tab move and close isolation, sync browsing, file preferences, persisted schedule execution and local clipboard.');
 }catch(error){console.error(error);if(app)for(const [index,page]of app.windows().entries())await page.screenshot({path:'test-results/advanced-menus-failure-'+index+'.png'}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

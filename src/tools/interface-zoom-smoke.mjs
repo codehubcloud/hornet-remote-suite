@@ -15,7 +15,7 @@ const launch=async()=>{const launched=await electron.launch({...(executable?{exe
 const level=()=>app.evaluate(({BrowserWindow},id)=>BrowserWindow.fromId(id).webContents.getZoomLevel(),primaryId);
 const press=(key,shift=false)=>app.evaluate(({BrowserWindow},{id,key,shift})=>{const contents=BrowserWindow.fromId(id).webContents;for(const type of ['keyDown','keyUp'])contents.sendInputEvent({type,keyCode:key,modifiers:['control',...(shift?['shift']:[])]});},{id:primaryId,key,shift});
 try{
- app=await launch();page=await app.firstWindow();primaryId=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].id);await dismissStartupSessions(page);
+ app=await launch();page=await app.firstWindow();primaryId=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].id);await dismissStartupSessions(page,app);
  const address=page.getByLabel('快速连接地址',{exact:true});await address.fill('unchanged');await address.focus();
  const ratio=await page.evaluate(()=>devicePixelRatio);
  await press('=');await expect.poll(level).toBe(0.5);await expect(address).toHaveValue('unchanged');await expect.poll(()=>page.evaluate(()=>devicePixelRatio)).toBeGreaterThan(ratio);

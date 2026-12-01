@@ -1,5 +1,5 @@
 import packageMetadata from '../package.json' with { type: 'json' };
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 import { _electron as electron,expect } from '@playwright/test';
 import { mkdtemp,rm,mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,7 +14,7 @@ const productThemes=[
 ];
 await mkdir('test-results',{recursive:true});let app;
 try{
- app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page);page.setDefaultTimeout(15000);
+ app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page,app);page.setDefaultTimeout(15000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const menu=async(group,item)=>{await page.locator('.reference-menubar').getByRole('button',{name:group,exact:true}).click();await page.getByRole('menuitem',{name:item,exact:true}).click();};
  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
@@ -84,4 +84,4 @@ try{
  await expect(page.locator('.host')).toContainText('文件');await expect(page.locator('.reference-menubar').getByRole('button',{name:'Fichier',exact:true})).toBeVisible();
  expect(errors).toEqual([]);console.log('Appearance smoke passed: eight languages, eighteen distinct UI palettes plus system mode, GitHub/VS Code/Visual Studio live terminal palettes, keyboard menus, preferences, literal user data and session continuity.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/appearance-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

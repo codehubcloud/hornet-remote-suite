@@ -5,7 +5,7 @@ import { createServer,createConnection } from 'node:net';
 import { mkdtemp,mkdir,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 
 const expect=baseExpect.configure({timeout:15000});
 await mkdir('test-results',{recursive:true});
@@ -24,7 +24,7 @@ const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELE
 const executable=process.env.HORNET_PACKAGED_EXECUTABLE;
 let app;
 try{
- app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});const page=await app.firstWindow();page.setDefaultTimeout(15000);await dismissStartupSessions(page);
+ app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});const page=await app.firstWindow();page.setDefaultTimeout(15000);await dismissStartupSessions(page,app);
  await app.evaluate(({BrowserWindow})=>{for(const win of BrowserWindow.getAllWindows()){win.webContents.setBackgroundThrottling(false);win.showInactive();}});
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();
@@ -63,7 +63,7 @@ try{
  await expect(sessionState).toHaveText('已连接');
  console.log('Connection failure UI passed: immediate refusal without password prompt, visible target/reason, 10s silent-server deadline, responsive IPC, disabled paste/files, successful same-tab SSH recovery, and footer states for connecting/failed/connected/disconnected/reconnecting.');
 }finally{
- if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
+ if(app)await closeTestApplication(app);
  for(const socket of sockets)socket.destroy();if(endpoint.listening)await new Promise(resolve=>endpoint.close(resolve));
  await fixture.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

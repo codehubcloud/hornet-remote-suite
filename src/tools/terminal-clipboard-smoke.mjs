@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp,mkdir,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 
 const expect=baseExpect.configure({timeout:30000});
 await mkdir('test-results',{recursive:true});
@@ -17,7 +17,7 @@ if(!executable&&process.argv.includes('--packaged'))executable=process.platform=
 let app;
 try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});
- const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);
+ const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page,app);
  // The smoke window is hidden. Keep its resize/paint callbacks running as they
  // would in the visible installed app before selecting text in a new split.
  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.webContents.setBackgroundThrottling(false);});
@@ -128,6 +128,6 @@ try{
  if(app){const page=await app.firstWindow();console.error('Clipboard banner diagnostics: '+JSON.stringify(await page.locator('.error-banner').allTextContents().catch(()=>[])));}
  throw error;
 }finally{
- if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
+ if(app)await closeTestApplication(app);
  await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

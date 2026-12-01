@@ -1,4 +1,4 @@
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 import { _electron as electron,expect } from '@playwright/test';
 import { mkdtemp,mkdir,readFile,rm,realpath } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ let app;
 try{
  app=await electron.launch({args:['.'],env,timeout:30000});
  await app.evaluate(({net})=>{const fetch=net.fetch.bind(net);net.fetch=(url,options)=>String(url).startsWith('https://api.github.com/repos/codehubcloud/hornet-remote-suite-release/')?Promise.reject(new Error('Offline update fixture')):fetch(url,options);});
- const page=await app.firstWindow();await dismissStartupSessions(page);page.setDefaultTimeout(20000);
+ const page=await app.firstWindow();await dismissStartupSessions(page,app);page.setDefaultTimeout(20000);
  await page.evaluate(()=>{window.deviceOutput={};window.deviceClosed=[];window.hornet.onEvent(e=>{if(e.type==='terminal.data')window.deviceOutput[e.terminalId]=(window.deviceOutput[e.terminalId]??'')+new TextDecoder().decode(new Uint8Array(e.data));if(e.type==='terminal.closed')window.deviceClosed.push(e.terminalId);});});
  await app.evaluate(({dialog},path)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:path});},logPath);
  const menu=async(group,item)=>{await page.getByRole('navigation',{name:'应用菜单'}).getByRole('button',{name:group,exact:true}).click();await page.getByRole('menuitem',{name:item,exact:true}).click();};
@@ -52,4 +52,4 @@ try{
  await expect(page.getByRole('alert')).toHaveCount(0);
  console.log('Device desktop smoke passed: Electron native adapters, real PowerShell/CMD, UTF-8, separate sessions, split, local log, process cleanup, serial enumeration/form, no saved SSH profile pollution.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/device-terminals-failure.png'}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0));await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

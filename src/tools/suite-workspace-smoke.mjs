@@ -1,4 +1,4 @@
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 import { _electron as electron,expect } from '@playwright/test';
 import { mkdtemp,rm,mkdir,writeFile,readFile } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
@@ -19,7 +19,7 @@ async function sendPrint(port){
 }
 let app;
 try{
- app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page);page.setDefaultTimeout(15000);
+ app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page,app);page.setDefaultTimeout(15000);
  const menu=async(group,item)=>{await page.getByRole('navigation',{name:'应用菜单'}).getByRole('button',{name:group,exact:true}).click();await page.getByRole('menuitem',{name:item,exact:true}).click();};
  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},local);
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();
@@ -79,4 +79,4 @@ try{
  await page.getByLabel('X11 启动预设',{exact:true}).selectOption({label:'Graphical tools'});await expect(page.getByLabel('X11 启动命令',{exact:true})).toHaveValue('xterm -ls');await expect(page.getByLabel('X11 DPI',{exact:true})).toHaveValue('120');await expect(page.getByRole('button',{name:'执行命令并转发 X11',exact:true})).toBeDisabled();
  console.log('Suite workspace smoke passed: local/remote upload/download, recursive folders/empty dirs/Unicode, comparison conflicts, queue routing/cancel/persistence, X11 preset restore.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/suite-failure.png'}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0));await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp,mkdir,readFile,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 const expect=baseExpect.configure({timeout:30000});
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/xshell-workspace-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
@@ -15,7 +15,7 @@ let executable=process.env.HORNET_PACKAGED_EXECUTABLE;
 if(!executable&&process.argv.includes('--packaged'))executable=process.platform==='win32'?resolve('release/win-unpacked/Hornet Remote Suite.exe'):process.platform==='darwin'?resolve('release',process.arch==='arm64'?'mac-arm64':'mac','Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite'):resolve('release',process.arch==='arm64'?'linux-arm64-unpacked':'linux-unpacked','hornet-remote-suite');
 let app,page;
 try{
- app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});page=await app.firstWindow();page.setDefaultTimeout(30000);await dismissStartupSessions(page);
+ app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});page=await app.firstWindow();page.setDefaultTimeout(30000);await dismissStartupSessions(page,app);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await app.evaluate(({safeStorage,BrowserWindow,session},path)=>{
   // Test-only keyring for headless hosts; Windows keeps native encryption.
@@ -102,4 +102,4 @@ try{
  expect(errors).toEqual([]);await expect(page.locator('.error-banner')).toHaveCount(0);
  console.log('Xshell workspace passed: toolbar context toggles/reorder/lock/recovery, legacy command migration, sets/import/export/current-only buttons and shortcuts, property categories/persistence/live styling, terminal type/size/keyboard/directory, packet-loss auto-reconnect without replay, and manual disconnect stops retries.');
 }catch(error){if(page)await page.screenshot({path:'test-results/xshell-workspace-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

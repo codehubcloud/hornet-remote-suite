@@ -14,7 +14,7 @@ const xdmcp=await require(resolve('test-results/xdmcp-fixture.cjs')).xdmcpFixtur
 const userData=await mkdtemp(join(tmpdir(),'hornet-x11-ui-')),env={...process.env,HORNET_USER_DATA:userData,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try{
- app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page);page.setDefaultTimeout(20000);
+ app=await electron.launch({args:['.'],env,timeout:30000});const page=await app.firstWindow();await dismissStartupSessions(page,app);page.setDefaultTimeout(20000);
  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:0,checkboxChecked:false});});
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.getByRole('button',{name:'新建连接',exact:true}).click();

@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp,mkdir,readFile,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 const expect=baseExpect.configure({timeout:25000});
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/profile-password-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
@@ -16,7 +16,7 @@ if(!executable&&process.argv.includes('--packaged'))executable=process.platform=
 let app;
 try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});
- const page=await app.firstWindow();page.setDefaultTimeout(25000);await dismissStartupSessions(page);
+ const page=await app.firstWindow();page.setDefaultTimeout(25000);await dismissStartupSessions(page,app);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await app.evaluate(({safeStorage,BrowserWindow})=>{
   if(process.platform!=='win32'){safeStorage.isEncryptionAvailable=()=>true;safeStorage.getSelectedStorageBackend=()=> 'test-keyring';safeStorage.encryptString=s=>Buffer.from(s).map(b=>b^0xa5);safeStorage.decryptString=b=>Buffer.from(b).map(b=>b^0xa5).toString();}
@@ -47,6 +47,6 @@ try{
  expect(await readFile(join(data,'credentials','vault.json'),'utf8')).not.toContain('test-password');expect(JSON.stringify(await page.evaluate(()=>window.hornet.profiles.list()))).not.toContain('test-password');expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('test-password');expect(errors).toEqual([]);
  console.log('Profile password passed: masked reopening without decryption, eye reveal/hide, keep on save, edited password roundtrip, endpoint clearing, locked-vault failure, encrypted storage and real SSH auto-login.');
 }finally{
- if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
+ if(app)await closeTestApplication(app);
  await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

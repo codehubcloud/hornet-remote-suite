@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp,mkdir,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/terminal-tabs-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
@@ -16,7 +16,7 @@ if(!executable&&process.argv.includes('--packaged'))executable=process.platform=
 let app;
 try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):['.'],env,timeout:60000});
- const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);
+ const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page,app);
  await app.evaluate(({BrowserWindow})=>{for(const win of BrowserWindow.getAllWindows()){win.webContents.setBackgroundThrottling(false);win.showInactive();}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const quick=async text=>{await page.getByLabel('快速连接地址',{exact:true}).fill(text);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();};
@@ -93,4 +93,4 @@ try{
  expect(errors).toEqual([]);await expect(page.locator('.error-banner')).toHaveCount(0);
  console.log('Terminal pane tabs passed: top-aligned tab groups, both axes, rename, resize, Ctrl+wheel pane font zoom and bounds, remote PTY refit, unchanged UI/page zoom, settings reset, directory follow, workspace switching, merge/close and unchanged live terminal instances.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/terminal-tabs-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

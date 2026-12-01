@@ -2,7 +2,7 @@ import { _electron as electron,expect as baseExpect } from '@playwright/test';
 import { mkdtemp,rm,mkdir,readFile } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 import { releaseNotesBody } from './release-notes.mjs';
 const expect=baseExpect.configure({timeout:25000});
 const data=await mkdtemp(join(tmpdir(),'hornet-help-'));
@@ -42,7 +42,7 @@ try{
  for(let step=2;step<=9;step++){await next.click();await expect(tour).toHaveAttribute('data-tour-step',String(step));}
  await tour.getByRole('button',{name:'完成引导',exact:true}).click();await expect(tour).toHaveCount(0);
  await app.evaluate(({BrowserWindow},bounds)=>BrowserWindow.getAllWindows()[0].setBounds(bounds),originalBounds);
- await dismissStartupSessions(page);
+ await dismissStartupSessions(page,app);
  await page.reload();await expect(guide).toHaveCount(0);await expect(page.getByRole('dialog',{name:'会话',exact:true})).toHaveCount(0);
  // Keep browsers and PDF viewers closed. PDF creation and help IPC remain real.
  const mockHelp=async()=>{await app.evaluate(({shell,net,BrowserWindow,app:mainApp},fixture)=>{
@@ -121,4 +121,4 @@ try{
  }
  console.log('Help passed: guide and tour, PDF and links, startup/manual checks, localized download progress and buttons (zh-CN/en/zh-TW), long single-line progress, verified installer reuse after closing the dialog and a full offline app restart, and about.');
 }catch(error){if(app)await(await app.firstWindow()).screenshot({path:'test-results/help-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

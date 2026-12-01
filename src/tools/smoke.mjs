@@ -1,4 +1,4 @@
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 import { _electron as electron,expect } from '@playwright/test';
 import { mkdtemp,mkdir,rm } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
@@ -23,7 +23,7 @@ let app;
 try{
  app=await electron.launch({args:['.'],env,timeout:30000});
  app.process().stderr.on('data',chunk=>process.stderr.write(chunk));
- const page=await app.firstWindow();await dismissStartupSessions(page);
+ const page=await app.firstWindow();await dismissStartupSessions(page,app);
  // Simulate upgrading an installation with a previously saved bottom panel.
  await page.evaluate(()=>localStorage.setItem('hornet.tasks.layout',JSON.stringify({dock:'bottom',x:360,y:160,width:420,height:210,collapsed:false})));await page.reload();await page.locator('.app-shell').waitFor();
  page.setDefaultTimeout(15000);
@@ -309,7 +309,7 @@ try{
  if(isolated.require!=='undefined'||isolated.process!=='undefined'||isolated.invoke!=='undefined')throw new Error('Renderer isolation failed');
  console.log('Desktop smoke passed: SSH/SFTP, three tunnel modes, embedded VNC pixels and keyboard over SSH, close isolation, renderer sandbox.');
 }finally{
- if(app){await app.evaluate(({app})=>app.exit(0));}
+ if(app){await closeTestApplication(app);}
  await server.close();
  await vncServer.close();
  for(const socket of echoSockets)socket.destroy();

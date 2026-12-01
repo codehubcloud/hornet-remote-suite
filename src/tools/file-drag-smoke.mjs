@@ -4,7 +4,7 @@ import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/file-drag-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
 const server=await createRequire(import.meta.url)(resolve('test-results/file-drag-fixture.cjs')).sshFixture({remoteHash:'supported',remoteSystem:'Linux\nID=ubuntu\n'});
@@ -15,7 +15,7 @@ async function drag(_page,from,to){await from.dragTo(to);}
 
 async function dropExternal(page,target){await page.evaluate(()=>{const input=document.createElement('input');input.type='file';input.id='drop-source';input.style.display='none';document.body.append(input);});await page.locator('#drop-source').setInputFiles(external);const transfer=await page.evaluateHandle(()=>{const transfer=new DataTransfer();transfer.items.add(document.querySelector('#drop-source').files[0]);return transfer;});try{await target.dispatchEvent('dragover',{dataTransfer:transfer});await target.dispatchEvent('drop',{dataTransfer:transfer});}finally{await transfer.dispose();await page.locator('#drop-source').evaluate(node=>node.remove());}}
 try{
- app=await electron.launch({args:process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ app=await electron.launch({args:process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page,app);const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();await page.getByLabel('名称',{exact:true}).fill('Drag fixture');await page.getByRole('button',{name:'保存并连接',exact:true}).click();
  await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();
  await expect.poll(()=>page.evaluate(async()=>(await window.hornet.profiles.list()).find(p=>p.name==='Drag fixture')?.remoteSystem)).toBe('ubuntu');
@@ -36,9 +36,9 @@ try{
  await writeFile(join(local,'hello.txt'),'KEEP EXISTING');await drag(page,right.getByRole('row').filter({hasText:'hello.txt'}),left);const conflict=page.getByRole('dialog',{name:'目标文件已存在',exact:true});await expect(conflict).toBeVisible();expect(await readFile(join(local,'hello.txt'),'utf8')).toBe('KEEP EXISTING');await conflict.getByLabel('操作',{exact:true}).selectOption('skip');await conflict.getByRole('button',{name:'确定',exact:true}).click();await expect(conflict).toBeHidden();await expect(page.locator('.error-banner')).toHaveCount(0);
  await page.getByRole('button',{name:'◈ 欢迎',exact:true}).click();await expect(page.locator('.host .system-icon[data-system=ubuntu]')).toBeVisible();
  await page.screenshot({path:'test-results/file-drag-system-icon.png'});expect(errors).toEqual([]);
- await app.evaluate(({app})=>app.exit(0));app=undefined;
+ await closeTestApplication(app);app=undefined;
  // Persistence must survive the process, not just the renderer store.
  app=await electron.launch({args:process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});const next=await app.firstWindow();await expect(next.locator('.host .system-icon[data-system=ubuntu]')).toBeVisible({timeout:30000});
  console.log('File drag and system icons passed: real OS-file upload, compact refresh, multi-file upload, download, conflict preservation, verified native export and persisted Ubuntu icon.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/file-drag-failure.png'}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

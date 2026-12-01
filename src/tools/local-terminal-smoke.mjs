@@ -2,7 +2,7 @@ import { _electron as electron,expect as baseExpect } from '@playwright/test';
 import { mkdtemp,mkdir,rm,realpath,writeFile,readFile } from 'node:fs/promises';
 import { join,resolve,sep } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 const expect=baseExpect.configure({timeout:30000});
 
 const directory=await realpath(await mkdtemp(join(tmpdir(),'hornet-local-ui-')));
@@ -11,7 +11,7 @@ const env={...process.env,HORNET_USER_DATA:directory,HORNET_SMOKE:'1'};delete en
 const executable=process.env.HORNET_PACKAGED_EXECUTABLE;
 let app;
 try{
- app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});const page=await app.firstWindow();await dismissStartupSessions(page);page.setDefaultTimeout(20000);
+ app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});const page=await app.firstWindow();await dismissStartupSessions(page,app);page.setDefaultTimeout(20000);
  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.webContents.setBackgroundThrottling(false);window.showInactive();}});
  // Simulate settings retained from another OS. An unavailable saved choice
  // must be replaced by a detected shell so the Open button is usable.
@@ -70,7 +70,7 @@ try{
  if(app){const page=await app.firstWindow();console.error('Local terminal dialogs:',await page.getByRole('dialog').allTextContents());console.error('Local terminal alerts:',await page.getByRole('alert').allTextContents());console.error('Local terminal output:',await page.locator('.terminal-cell.selected .xterm-rows').allTextContents());await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.show();window.focus();}});await page.screenshot({path:'test-results/local-terminal-failure.png'}).catch(()=>{});}
  throw error;
 }finally{
- if(app)await app.evaluate(({app})=>app.exit(0));
+ if(app)await closeTestApplication(app);
  if(!resolve(directory).startsWith(resolve(await realpath(tmpdir()))+sep))throw new Error('Unexpected test directory');
  await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

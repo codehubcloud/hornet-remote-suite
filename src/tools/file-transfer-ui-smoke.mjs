@@ -4,7 +4,7 @@ import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 await mkdir('test-results',{recursive:true});await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/file-transfer-ui-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
 const server=await createRequire(import.meta.url)(resolve('test-results/file-transfer-ui-fixture.cjs')).sshFixture({atomicRename:true,writeDelay:15,remoteHash:'supported',hashDelayMs:150,directoryReadDelayMs:400});
 const data=await mkdtemp(join(tmpdir(),'hornet-transfer-ui-')),local=join(data,'local'),external=join(data,'progress.bin');await mkdir(local);await writeFile(external,Buffer.alloc(8*1024*1024,0x4a));
@@ -26,7 +26,7 @@ try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});
  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.webContents.setBackgroundThrottling(false);window.showInactive();}});
  await app.evaluate(({net})=>{const fetch=net.fetch.bind(net);net.fetch=(url,options)=>String(url).startsWith('https://api.github.com/repos/codehubcloud/hornet-remote-suite-release/')?Promise.reject(new Error('Offline update fixture')):fetch(url,options);});
- const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page,app);const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();await page.getByLabel('名称',{exact:true}).fill('Transfer UI fixture');await page.getByRole('button',{name:'保存并连接',exact:true}).click();await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();
  const tasks=page.getByRole('region',{name:'任务中心',exact:true}),sidebar=page.locator('.terminal-files');await expect(tasks).toHaveAttribute('data-dock','left');
  // Resolve the initial directory before testing an external-file drop. Later
@@ -151,4 +151,4 @@ try{
  await expect.poll(()=>columnWidth(nameHeader)).toBeCloseTo(originalWidth+64,0);await expect.poll(()=>columnWidth(endHeader)).toBeCloseTo(endWidth+60,0);
  console.log('Transfer UI passed: column resizing, keyboard, cancellation, restored widths after dock changes/reload, task controls, dates, destination conflicts, directory policies, history and logs.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/file-transfer-ui-failure.png'}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

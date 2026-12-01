@@ -2,7 +2,7 @@ import { _electron as electron,expect } from '@playwright/test';
 import { mkdtemp,rm,mkdir } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 
 const data=await mkdtemp(join(tmpdir(),'hornet-titlebar-'));
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
@@ -11,7 +11,7 @@ if(!executable&&process.argv.includes('--packaged'))executable=process.platform=
 await mkdir('test-results',{recursive:true});let app;
 try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});
- const page=await app.firstWindow();page.setDefaultTimeout(15000);await dismissStartupSessions(page);
+ const page=await app.firstWindow();page.setDefaultTimeout(15000);await dismissStartupSessions(page,app);
  if(process.platform==='linux')expect(await app.evaluate(({app})=>app.commandLine.getSwitchValue('xdg-portal-required-version'))).toBe('999');
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await app.evaluate(({BrowserWindow})=>{
@@ -69,4 +69,4 @@ try{
  await page.keyboard.press('Alt+f');await expect(page.getByRole('menuitem',{name:'新建…',exact:true})).toBeVisible();await page.keyboard.press('Escape');
  expect(errors).toEqual([]);console.log('Title bar passed: transparent logo, integrated menus, theme-matched native controls, safe resize, collapse and native window states.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/titlebar-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

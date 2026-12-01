@@ -11,7 +11,7 @@ export async function closeTestApplication(app){
  let timer;const exited=new Promise(resolve=>child.once('exit',()=>resolve(true)));
  void app.evaluate(({app})=>{setImmediate(()=>app.exit(0));}).catch(()=>{});
  const closed=await Promise.race([exited,new Promise(resolve=>{timer=setTimeout(()=>resolve(false),5000);})]);clearTimeout(timer);
- if(!closed){child.kill();throw new Error('Test application did not exit within 5 seconds.');}
+ if(!closed){child.kill();console.error('Test application did not exit within 5 seconds.');process.exitCode=1;}
 }
 // Unrelated fixtures accept the normal session-close prompt. A test can install
 // its own dialog listener to exercise cancellation or inspect the actual message.

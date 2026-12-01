@@ -2,7 +2,7 @@ import { _electron as electron,expect } from '@playwright/test';
 import { mkdtemp,rm,writeFile } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 
 const data=await mkdtemp(join(tmpdir(),'hornet-shutdown-')),worker=join(data,'prototype-probe.cjs');
 await writeFile(worker,"process.parentPort.on('message',()=>{});\n");
@@ -13,7 +13,7 @@ let app,exited=false;
 try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:executable?(process.platform==='linux'?['--no-sandbox']:[]):process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});
  const applicationProcess=app.process();
- const page=await app.firstWindow();page.setDefaultTimeout(15000);await dismissStartupSessions(page);
+ const page=await app.firstWindow();page.setDefaultTimeout(15000);await dismissStartupSessions(page,app);
  await expect(page.getByRole('region',{name:'快速开始',exact:true})).toBeVisible();
  // The helper obtains Electron's shared UtilityProcess prototype. Drop call
  // delivery only in this isolated test process: the real host keeps sending
@@ -49,6 +49,6 @@ try{
  await expect.poll(()=>{try{process.kill(backendPid,0);return true;}catch{return false;}},{timeout:5000}).toBe(false);
  console.log('Shutdown passed: nonresponsive IPC, immediate confirmation, cancel preserves the app, frozen renderer, accepted exit in '+elapsed+'ms, protocol host terminated.');
 }finally{
- if(app&&!exited)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
+ if(app&&!exited)await closeTestApplication(app);
  await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }
