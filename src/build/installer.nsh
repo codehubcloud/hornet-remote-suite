@@ -8,6 +8,9 @@
 !macroend
 
 !ifndef BUILD_UNINSTALLER
+  ; NSIS uses this final path component when Browse selects a new parent.
+  ; electron-builder still resolves the actual scope, prior install and /D.
+  InstallDir "$PROGRAMFILES\${APP_FILENAME}"
   Var HornetWasRunning
   Var HornetCloseAttempts
   Var HornetPowerShell
@@ -126,7 +129,9 @@
     ; installation itself uses the all-users shell context.
     SetShellVarContext current
     StrCpy $HornetDeferredDirectory "$LOCALAPPDATA\${APP_FILENAME}\Installer\${APP_GUID}"
-    SetShellVarContext all
+    ${If} $installMode == "all"
+      SetShellVarContext all
+    ${EndIf}
     ClearErrors
     CreateDirectory "$HornetDeferredDirectory"
     ${If} ${Errors}

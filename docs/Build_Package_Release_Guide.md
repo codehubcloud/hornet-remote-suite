@@ -200,7 +200,7 @@ PowerShell 5.1 不会因为外部命令返回非零退出码自动停止后续�
 
 默认输出包括 `release/win-unpacked/Hornet Remote Suite.exe` 和 `release/Hornet-Remote-Suite-<版本>-windows-x64.exe`。NSIS 支持选择安装目录及创建快捷方式，配置中不删除用户应用数据。
 
-Windows 安装器按所有用户安装（perMachine=true），默认使用系统 Programs 目录，允许选择安装目录，安装时通过标准 UAC 申请管理员权限。保留安装占用确认、取消保护、升级、延后安装和卸载。旧的仅当前用户安装由标准安装器检测与迁移，不再强制 HKCU 或拒绝 /allusers。test:installer 生成隔离的真实 NSIS 夹具，检查管理员执行清单；已提权的 Windows 测试主机继续验证 HKLM 注册及完整安装/卸载流程，普通令牌只检查清单并明确跳过运行安装，避免无人值守时弹出 UAC。Linux 构建需安装 libglib2.0-dev（GIO 文件关联接口），macOS 使用 AppKit/NSWorkspace；原生关联应用与递归目录传输分别使用 test:associated-apps 和 test:folder-transfers 验证。
+Windows 安装器提供“仅为当前用户安装”和“为所有用户安装”两种范围（perMachine=false，允许按需提权）。入口为 asInvoker；选择当前用户时保持调用者权限并注册 HKCU，选择所有用户时按需通过标准 UAC 提权并注册 HKLM，保留目录选择、占用确认、取消、升级、延后和卸载。浏览父目录时自动补全软件子目录，已有同名目录不重复追加。test:installer-directory 用不执行安装的真实 NSIS 夹具验证两个选项及目录浏览；test:installer-current-user 验证当前用户完整流程，test:installer 在已提权测试主机验证所有用户完整流程。Linux 构建需安装 libglib2.0-dev（GIO 文件关联接口），macOS 使用 AppKit/NSWorkspace；关联应用与递归目录传输分别使用 test:associated-apps 和 test:folder-transfers 验证。
 
 交付给用户的是带版本号的 EXE 安装程序；`win-unpacked` 用于运行与验收，不是单文件便携版。`test:package` 检查解包应用，不能代替安装器行为验收。Windows 本机补充运行与 verify 阶段相同的真实服务及安装器测试：
 

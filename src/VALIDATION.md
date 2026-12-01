@@ -1230,3 +1230,11 @@ Windows 使用 SHAssocEnumHandlers/IAssocHandler，macOS 使用 NSWorkspace，Li
 回归发现并修复了本地文件新增菜单项对既有 Shift+F10 默认上传顺序的影响；修复所有用户安装切换 shell context 后延后缓存位置变化，缓存路径仍按当前用户计算。Linux 关联应用启动改为隔离标准流，避免长时间运行的编辑器保留 IPC 管道或向 JSON 输出写入日志；原生测试使用持续运行并输出日志的临时程序验证打开立即返回。Windows 短路径与 macOS 临时目录别名通过规范路径比较；macOS 临时测试应用补充 UTI 声明并等待 LaunchServices 注册完成，随后 Intel 目标通过。
 
 macOS ARM64 目标没有获得托管机器，未执行任何步骤；GitHub 注明 “The job was not acquired by Runner of type hosted even after multiple attempts”，并报告 ARM64 托管机器容量不足。因此该 run 整体为 cancelled，不能记为五目标全通过；本轮仅 macOS Intel 已完成运行验证。任务详情与步骤结果保存于 `src/.cache/association-final-jobs.json`。这些是源码/开发构建与隔离安装夹具检查，没有生成或发布新的交付安装包。
+
+### 2026-12-01：0.0.45 发布准备，安装范围选择与目录补全
+
+用户在发布过程中补充要求：浏览安装目录时自动补全软件子目录，并可选择仅当前用户或所有用户安装。已取消尚未公开的发布任务，保留公开 0.0.44。NSIS 改用标准范围选择页（perMachine=false、allowElevation=true），入口使用 asInvoker；当前用户选择保持调用者令牌并使用 HKCU，所有用户选择按需提权并使用 HKLM。延后安装缓存仍按当前用户定位，随后恢复所选范围的 shell context。通过 InstallDir 声明应用目录名，使 NSIS 原生浏览框立即补全该子目录，保留原有目录解析与升级逻辑。
+
+新增真实 NSIS 目录/范围 UI 夹具，以独立应用 ID、临时目录运行，不执行安装。本机普通令牌下验证两个范围均可选择，选择当前用户进入目录页不提升权限；选择父目录、末尾分隔符和磁盘根目录均显示补全结果，已有同名软件目录不重复追加，取消浏览保留原路径。自动化修正了跨进程原生消息字符串传递和编辑控件读取方式，最终全部目录断言通过。完整当前用户与所有用户生命周期分别加入发布验证，八语发布说明及下载 README 草稿同步更新。
+
+macOS ARM64 发布运行器从容量不足的 macos-15 改为官方支持的标准 macos-26；被取消的前一轮中该运行器已成功获得机器并进入真实包验收。最终发布及附件校验结果待后续记录。

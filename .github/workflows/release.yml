@@ -59,6 +59,10 @@ jobs:
       - run: npm run test:release
       - name: Test Windows installer running-app choices and resumed setup
         run: npm run test:installer
+      - name: Test installer folder browsing and automatic application path
+        run: npm run test:installer-directory
+      - name: Test current-user install and upgrade lifecycle
+        run: npm run test:installer-current-user
 
   build:
     needs: verify

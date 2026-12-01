@@ -1,6 +1,6 @@
 # Exercise the real electron-builder NSIS lifecycle with a disposable app and
 # a unique app ID. Never install over the user's Hornet or use its user data.
-param([string]$StartupProbeInstaller,[string]$StartupProbeDirectory)
+param([string]$StartupProbeInstaller,[string]$StartupProbeDirectory,[switch]$DirectoryOnly,[ValidateSet('all','current')][string]$InstallScope='all')
 $ErrorActionPreference = 'Stop'
 $projectDirectory = Split-Path $PSScriptRoot -Parent
 $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ('hornet-installer-' + [guid]::NewGuid().ToString('N'))
@@ -51,6 +51,7 @@ public static class InstallerUI {
   [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window,int command);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window,StringBuilder text,int count);
@@ -64,6 +65,22 @@ public static class InstallerUI {
     return (Convert.ToInt32(((Accessibility.IAccessible)value).get_accState(0))&0x10)!=0;
   }
   public static string Text(IntPtr window) {var text=new StringBuilder(4096);GetWindowText(window,text,text.Capacity);return text.ToString();}
+  public static string ClassName(IntPtr window) {var text=new StringBuilder(256);GetClassName(window,text,text.Capacity);return text.ToString();}
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window,uint message,IntPtr wparam,StringBuilder text);
+  public static string EditText(IntPtr window) {var text=new StringBuilder(4096);SendMessage(window,0xD,(IntPtr)text.Capacity,text);return text.ToString();}
+  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,uint processId);
+  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr VirtualAllocEx(IntPtr process,IntPtr address,UIntPtr size,uint allocation,uint protection);
+  [DllImport("kernel32.dll",SetLastError=true)] static extern bool WriteProcessMemory(IntPtr process,IntPtr address,byte[] bytes,UIntPtr size,out UIntPtr written);
+  [DllImport("kernel32.dll")] static extern bool VirtualFreeEx(IntPtr process,IntPtr address,UIntPtr size,uint operation);
+  public static void SelectDirectory(IntPtr window,string path,uint expectedProcessId) {
+    // WM_USER messages do not marshal pointers across processes. Keep the
+    // selection string inside this owned fixture's address space until return.
+    uint owner;GetWindowThreadProcessId(window,out owner);if(owner!=expectedProcessId)throw new InvalidOperationException("Folder dialog is not owned by the fixture");
+    var bytes=Encoding.Unicode.GetBytes(path+"\0");var process=OpenProcess(0x28,false,owner);if(process==IntPtr.Zero)throw new InvalidOperationException("Cannot access fixture dialog");
+    IntPtr buffer=IntPtr.Zero;
+    try{buffer=VirtualAllocEx(process,IntPtr.Zero,(UIntPtr)bytes.Length,0x3000,4);UIntPtr written;if(buffer==IntPtr.Zero||!WriteProcessMemory(process,buffer,bytes,(UIntPtr)bytes.Length,out written)||written.ToUInt64()!=(ulong)bytes.Length)throw new InvalidOperationException("Cannot marshal fixture folder selection");SendMessage(window,0x467,(IntPtr)1,buffer);}
+    finally{if(buffer!=IntPtr.Zero)VirtualFreeEx(process,buffer,UIntPtr.Zero,0x8000);CloseHandle(process);}
+  }
   public static IntPtr[] Windows(string title) {var found=new List<IntPtr>();EnumWindows((w,p)=>{if(IsWindowVisible(w)&&Text(w).Contains(title))found.Add(w);return true;},IntPtr.Zero);return found.ToArray();}
   public static IntPtr[] ProcessWindows(uint processId) {var found=new List<IntPtr>();EnumWindows((w,p)=>{uint owner;GetWindowThreadProcessId(w,out owner);if(owner==processId)found.Add(w);return true;},IntPtr.Zero);return found.ToArray();}
   public static IntPtr[] Children(IntPtr window) {var found=new List<IntPtr>();EnumChildWindows(window,(w,p)=>{if(IsWindowVisible(w))found.Add(w);return true;},IntPtr.Zero);return found.ToArray();}
@@ -98,10 +115,12 @@ function Wait-Condition([scriptblock]$Condition, [string]$Description, [int]$Sec
 }
 
 function Start-FixtureInstaller([string]$InstallerPath=$script:installer,[switch]$Resume) {
-    $arguments = if ($Resume) { '--hornet-restart-after-install' } else { "/D=$installDirectory" }
+    $scopeArgument=if($InstallScope -eq 'all'){'/allusers'}else{'/currentuser'}
+    $arguments = if ($Resume) { '--hornet-restart-after-install' } elseif($DirectoryOnly){"/D=$installDirectory"} else { "$scopeArgument /D=$installDirectory" }
     # A manually resumed wizard needs a visible first page for UI automation.
     $windowStyle = if ($Resume) { 'Normal' } else { 'Hidden' }
-    $process = Start-Process -FilePath $InstallerPath -ArgumentList $arguments -WindowStyle $windowStyle -PassThru
+    if($DirectoryOnly -and !$Resume){$process = Start-Process -FilePath $InstallerPath -WindowStyle $windowStyle -PassThru}
+    else{$process = Start-Process -FilePath $InstallerPath -ArgumentList $arguments -WindowStyle $windowStyle -PassThru}
     $fixtureProcesses.Add($process)
     $script:installerProcess = $process
 }
@@ -167,8 +186,7 @@ if ($StartupProbeInstaller) {
     # Real application probe: only cancel the startup confirmation. Never click
     # Next/Install/OK or close a real running Hornet during this test.
     if (!$StartupProbeDirectory) { throw 'An isolated startup probe directory is required.' }
-    Assert-ExecutionManifest $StartupProbeInstaller
-    if (![InstallerUI]::Elevated($PID)) { Write-Output 'SKIP startup runtime: all-users setup requires an already elevated test host; administrator manifest verified.'; exit 0 }
+    Assert-ExecutionManifest $StartupProbeInstaller 'asInvoker'
     $probe = Start-Process -FilePath $StartupProbeInstaller -ArgumentList "/D=$StartupProbeDirectory" -WindowStyle Hidden -PassThru
     try {
         $script:probeConfirmation = [IntPtr]::Zero
@@ -251,7 +269,10 @@ public class FixtureApp {
     $fixtureOutput = $outputDirectory | ConvertTo-Json -Compress
     $fixtureAppId = ('com.codehubcloud.hornet.installertest.' + [guid]::NewGuid().ToString('N')) | ConvertTo-Json -Compress
     $configPath = Join-Path $fixtureRoot 'fixture.cjs'
-    $config = "const base=require($originalConfig);module.exports={...base,appId:$fixtureAppId,productName:'$fixtureName',directories:{...base.directories,output:$fixtureOutput},beforePack:undefined,afterPack:undefined,nsis:{...base.nsis,guid:'$fixtureGuid',installerLanguages:['en_US'],createDesktopShortcut:false,createStartMenuShortcut:false,artifactName:'installer.exe'}};"
+    # The directory-only fixture never installs. Run its genuine NSIS picker
+    # without elevation so ordinary developer accounts can verify the UI.
+    $directoryOptions = ''
+    $config = "const base=require($originalConfig);module.exports={...base,appId:$fixtureAppId,productName:'$fixtureName',directories:{...base.directories,output:$fixtureOutput},beforePack:undefined,afterPack:undefined,nsis:{...base.nsis,$directoryOptions guid:'$fixtureGuid',installerLanguages:['en_US'],createDesktopShortcut:false,createStartMenuShortcut:false,artifactName:'installer.exe'}};"
     [IO.File]::WriteAllText($configPath, $config)
     Push-Location $projectDirectory
     try {
@@ -259,8 +280,67 @@ public class FixtureApp {
         if ($LASTEXITCODE -ne 0) { throw 'Fixture installer build failed.' }
     } finally { Pop-Location }
     $script:installer = Join-Path $outputDirectory 'installer.exe'
-    Assert-ExecutionManifest $script:installer
-    if (![InstallerUI]::Elevated($PID)) { Write-Output 'SKIP lifecycle runtime: all-users installer administrator manifest verified; run under an elevated test host for installation, HKLM registration and uninstall checks.'; return }
+    if($DirectoryOnly){
+        Assert-ExecutionManifest $script:installer 'asInvoker'
+        Start-FixtureInstaller
+        $script:modeWindow=[IntPtr]::Zero;$script:allUsers=[IntPtr]::Zero;$script:currentUser=[IntPtr]::Zero
+        Wait-Condition {
+            foreach($window in [InstallerUI]::ProcessWindows([uint32]$script:installerProcess.Id)){
+                [void][InstallerUI]::ShowWindow($window,8)
+                $all=[InstallerUI]::Children($window) | Where-Object { [InstallerUI]::Text($_).Replace('&','') -like 'Anyone*' } | Select-Object -First 1
+                $current=[InstallerUI]::Children($window) | Where-Object { [InstallerUI]::Text($_).Replace('&','') -like 'Only for me*' } | Select-Object -First 1
+                if($all -and $current){$script:modeWindow=$window;$script:allUsers=$all;$script:currentUser=$current;return $true}
+            };$false
+        } 'both installation scope choices'
+        if(![InstallerUI]::IsWindowEnabled($script:allUsers) -or ![InstallerUI]::IsWindowEnabled($script:currentUser)){throw 'An installation scope is unexpectedly disabled.'}
+        [InstallerUI]::ClickControl($script:allUsers)
+        Wait-Condition { Is-RadioChecked $script:allUsers } 'all-users selection'
+        [InstallerUI]::ClickControl($script:currentUser)
+        Wait-Condition { Is-RadioChecked $script:currentUser } 'current-user selection'
+        [InstallerUI]::Click($script:modeWindow,1)
+        $script:directoryWindow=[IntPtr]::Zero;$script:directoryEdit=[IntPtr]::Zero;$script:browseButton=[IntPtr]::Zero
+        Wait-Condition {
+            foreach($window in [InstallerUI]::ProcessWindows([uint32]$script:installerProcess.Id)){
+                $edit=[InstallerUI]::Children($window) | Where-Object { [InstallerUI]::ClassName($_) -eq 'Edit' } | Select-Object -First 1
+                $browse=[InstallerUI]::Children($window) | Where-Object { [InstallerUI]::Text($_).Replace('&','') -like 'Browse*' } | Select-Object -First 1
+                if($edit -and $browse){$script:directoryWindow=$window;$script:directoryEdit=$edit;$script:browseButton=$browse;return $true}
+            };$false
+        } 'directory selection page'
+        if([InstallerUI]::Elevated($script:installerProcess.Id) -ne [InstallerUI]::Elevated($PID)){throw 'Current-user selection changed the calling token.'}
+        Wait-Condition { [InstallerUI]::EditText($script:directoryEdit).EndsWith('\'+$fixtureName,[StringComparison]::OrdinalIgnoreCase) } 'application subfolder in default current-user directory'
+        $parent=Join-Path $fixtureRoot 'Parent with spaces';$named=Join-Path $parent $fixtureName
+        New-Item -ItemType Directory -Path $named -Force | Out-Null
+        function Select-FixtureDirectory([string]$Path,[string]$Expected,[switch]$Cancel){
+            Write-Output ('Browsing to: '+$Path+'; expected: '+$Expected+'; cancel: '+$Cancel)
+            $before=[InstallerUI]::EditText($script:directoryEdit)
+            [InstallerUI]::ClickControl($script:browseButton)
+            $script:folderWindow=[IntPtr]::Zero
+            Wait-Condition {
+                foreach($window in [InstallerUI]::ProcessWindows([uint32]$script:installerProcess.Id)){
+                    if($window -ne $script:directoryWindow -and ([InstallerUI]::Children($window) | Where-Object { [InstallerUI]::ClassName($_) -eq 'SysTreeView32' })){$script:folderWindow=$window;return $true}
+                };$false
+            } 'native folder picker'
+            Write-Output ('Folder dialog: '+[InstallerUI]::Text($script:folderWindow)+'; main='+$script:directoryWindow+'; folder='+$script:folderWindow)
+            [InstallerUI]::SelectDirectory($script:folderWindow,$Path,[uint32]$script:installerProcess.Id)
+            Start-Sleep -Milliseconds 200
+            [InstallerUI]::Click($script:folderWindow,$(if($Cancel){2}else{1}))
+            Wait-Condition { $script:installerProcess.Refresh();if($script:installerProcess.HasExited){throw ('Installer exited unexpectedly during folder selection: '+$script:installerProcess.ExitCode)};[InstallerUI]::EditText($script:directoryEdit) -eq $(if($Cancel){$before}else{$Expected}) } 'automatic application folder in directory field'
+            Write-Output ('Resulting directory: '+[InstallerUI]::EditText($script:directoryEdit))
+        }
+        Select-FixtureDirectory $parent $named
+        Select-FixtureDirectory $named $named
+        Select-FixtureDirectory ($parent+'\') $named
+        $drive=[IO.Path]::GetPathRoot($fixtureRoot)
+        Select-FixtureDirectory $drive (Join-Path $drive $fixtureName)
+        Select-FixtureDirectory $parent '' -Cancel
+        [InstallerUI]::Click($script:directoryWindow,2)
+        Wait-Condition { $script:installerProcess.Refresh();$script:installerProcess.HasExited } 'directory-only cancellation'
+        if(Test-Path -LiteralPath (Join-Path $named ($fixtureName+'.exe'))){throw 'Directory-only check installed an executable.'}
+        Write-Output 'Scope choices and directory picker passed: both scopes enabled; current-user selection does not elevate; parent folder and drive root append the application name immediately; existing app folder and trailing separator do not duplicate it; cancelling preserves the path. No installation performed.'
+        return
+    }
+    Assert-ExecutionManifest $script:installer 'asInvoker'
+    if ($InstallScope -eq 'all' -and ![InstallerUI]::Elevated($PID)) { Write-Output 'SKIP all-users lifecycle runtime: run under an elevated host; asInvoker entry manifest verified. Current-user mode is tested separately without elevation.'; return }
     $appPath = Join-Path $installDirectory ($fixtureName + '.exe')
     # The old-version uninstaller removes its app directory. Keep the observer
     # outside that directory so a successful upgrade cannot erase the evidence.
@@ -270,9 +350,10 @@ public class FixtureApp {
     $finish = Wait-InstallerPage 'finish'
     if([InstallerUI]::Elevated($script:installerProcess.Id) -ne [InstallerUI]::Elevated($PID)){throw 'Installer changed the calling user elevation level.'}
     Assert-ExecutionManifest (Join-Path $installDirectory ('Uninstall '+$fixtureName+'.exe')) 'asInvoker'
-    $registered=(Get-ItemProperty -LiteralPath ('HKLM:\Software\'+$fixtureGuid) -ErrorAction Stop).InstallLocation
-    if($registered -ne $installDirectory){throw 'Installer did not register for all users.'}
-    Write-Output 'All-users installer passed: administrator setup manifest, elevated host token and HKLM installation registration.'
+    $scopeRegistry=if($InstallScope -eq 'all'){'HKLM:\Software\'}else{'HKCU:\Software\'}
+    $registered=(Get-ItemProperty -LiteralPath ($scopeRegistry+$fixtureGuid) -ErrorAction Stop).InstallLocation
+    if($registered -ne $installDirectory){throw 'Installer did not register for the selected scope.'}
+    Write-Output ('Selected-scope installer passed: asInvoker entry, inherited host token, '+$InstallScope+' scope and '+$scopeRegistry+' registration.')
     if (!(Test-Path -LiteralPath $appPath) -or (Test-Path -LiteralPath $marker)) { throw 'Cold install launched early or did not install.' }
     $run = [InstallerUI]::Children($finish) | Where-Object { [InstallerUI]::Text($_) -match '^&?Run ' } | Select-Object -First 1
     if (!$run) { throw 'Normal run-after-finish checkbox is missing.' }
@@ -306,7 +387,8 @@ public class FixtureApp {
     if ($runningApp.HasExited -or (Get-FileHash -LiteralPath $appPath -Algorithm SHA256).Hash -ne $beforeHash) { throw 'Cancel changed the running app.' }
     if ((Get-ItemProperty -LiteralPath $startupPath -Name $startupName -ErrorAction SilentlyContinue).$startupName) { throw 'Cancel scheduled an installation.' }
     Write-Output 'Startup prompt and cancellation passed: no Next/Install click; existing process and executable retained.'
-    $silent = Start-Process -FilePath $script:installer -ArgumentList "/S /allusers /D=$installDirectory" -WindowStyle Hidden -PassThru
+    $scopeArgument=if($InstallScope -eq 'all'){'/allusers'}else{'/currentuser'}
+    $silent = Start-Process -FilePath $script:installer -ArgumentList "/S $scopeArgument /D=$installDirectory" -WindowStyle Hidden -PassThru
     $fixtureProcesses.Add($silent)
     if (!$silent.WaitForExit(30000) -or $silent.ExitCode -ne 2) { throw 'Silent install did not refuse to close a running app.' }
     $runningApp.Refresh()
@@ -332,8 +414,8 @@ public class FixtureApp {
     # The user can manually retry the cached installer without signing out or
     # rebooting. The application updater is tested separately across restarts.
     Stop-Process -Id $runningApp.Id -Force
-    # Legacy deferred metadata must not downgrade an all-users installation.
-    Set-ItemProperty -LiteralPath ('HKCU:\Software\'+$fixtureGuid+'\PendingInstall') -Name InstallMode -Value 'CurrentUser'
+    $expectedMode=if($InstallScope -eq 'all'){'all'}else{'CurrentUser'}
+    if((Get-ItemProperty -LiteralPath ('HKCU:\Software\'+$fixtureGuid+'\PendingInstall')).InstallMode -ne $expectedMode){throw 'Deferred setup did not retain its installation scope.'}
     Start-Sleep -Milliseconds 1000 # Allow the old setup mutex to be released.
     Write-Output ('Resuming cached fixture: '+$cachedInstaller)
     Start-FixtureInstaller -InstallerPath $cachedInstaller -Resume
@@ -386,6 +468,7 @@ public class FixtureApp {
     Write-Output 'Portable and changed-directory install passed: immediate confirmation, cancel protection, confirmed close and reopen from the new target.'
 } catch {
     Write-Host ('Installer lifecycle failure: ' + $_.Exception.Message)
+    if($DirectoryOnly -and $script:installerProcess){if($script:directoryEdit){Write-Host ('Directory field: '+[InstallerUI]::EditText($script:directoryEdit))};foreach($window in [InstallerUI]::ProcessWindows([uint32]$script:installerProcess.Id)){Write-Host ('Picker window: '+[InstallerUI]::Text($window)+'; controls='+(([InstallerUI]::Children($window)|ForEach-Object{[InstallerUI]::ClassName($_)+': '+[InstallerUI]::Text($_)}) -join ' | '))}}
     if (Test-Path -LiteralPath $env:HORNET_INSTALLER_DIAGNOSTICS) { Get-Content -LiteralPath $env:HORNET_INSTALLER_DIAGNOSTICS | Write-Host }
     throw
 } finally {
@@ -409,7 +492,7 @@ public class FixtureApp {
     if (Test-Path -LiteralPath $uninstaller) {
         $cleanup = Start-Process -FilePath $uninstaller -ArgumentList '/S' -WindowStyle Hidden -PassThru
         if (!$cleanup.WaitForExit(30000)) { throw "Fixture uninstall timed out; retained $fixtureRoot" }
-        if ($cleanup.ExitCode -ne 0) { throw 'All-users uninstaller failed.' }
+        if ($cleanup.ExitCode -ne 0) { throw 'Selected-scope uninstaller failed.' }
         Wait-Condition { !(Test-Path -LiteralPath (Join-Path $installDirectory ($fixtureName+'.exe'))) } 'all-users uninstall completion' 30
     }
     # Cache cleanup is limited to this test's unique NSIS GUID directory.

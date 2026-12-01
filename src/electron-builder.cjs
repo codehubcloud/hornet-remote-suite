@@ -26,7 +26,7 @@ module.exports = {
   publish: null,
   win: { icon:'build/icons/icon.ico', artifactName: 'Hornet-Remote-Suite-${version}-windows-${arch}.${ext}', target: [{ target: 'nsis', arch: ['x64'] }] },
   nsis: {
-    oneClick: false, perMachine: true, allowElevation: true,
+    oneClick: false, perMachine: false, allowElevation: true,
     selectPerMachineByDefault: true, packElevateHelper: true,
     allowToChangeInstallationDirectory: true,
     include: 'build/installer.nsh', runAfterFinish: true,

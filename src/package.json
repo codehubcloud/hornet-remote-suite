@@ -84,7 +84,9 @@
     "test:file-transfers:package": "node tools/file-transfer-ui-smoke.mjs --packaged",
     "test:connection-order": "node tools/connection-order-smoke.mjs",
     "test:associated-apps": "node tools/associated-apps-smoke.mjs",
-    "test:folder-transfers": "node tools/folder-transfer-smoke.mjs"
+    "test:folder-transfers": "node tools/folder-transfer-smoke.mjs",
+    "test:installer-directory": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/installer-smoke.ps1 -DirectoryOnly",
+    "test:installer-current-user": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/installer-smoke.ps1 -InstallScope current"
   },
   "engines": {
     "node": ">=24 <25"
