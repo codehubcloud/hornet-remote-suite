@@ -461,4 +461,8 @@ export const nativeUi:Record<string,readonly [string,string,string,string,string
   "打开方式": ["アプリケーションで開く","다음으로 열기","Mit App öffnen","Ouvrir avec","Abrir con"],
   "无法读取系统关联应用": ["システムの関連付けを読み取れません","시스템 연결 앱을 읽을 수 없습니다","Systemzuordnungen konnten nicht gelesen werden","Impossible de lire les associations système","No se pueden leer las aplicaciones asociadas"],
   "未找到关联应用": ["関連付けられたアプリがありません","연결된 앱을 찾을 수 없습니다","Keine zugeordneten Apps gefunden","Aucune application associée","No se encontraron aplicaciones asociadas"],
+  "天": ["日","일","T","j","d"],
+  "小时": ["時間","시간","Std.","h","h"],
+  "分": ["分","분","Min.","min","min"],
+  "秒": ["秒","초","Sek.","s","s"],
 };

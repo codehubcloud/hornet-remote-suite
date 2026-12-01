@@ -49,7 +49,7 @@
 .terminal-task-sidebar .task-dock-slot{max-height:100%}
 .local-files-compact{overflow:hidden}.local-files-compact .filebar strong{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
 .local-files-compact td:first-child,.local-files-compact td:last-child{display:none}.local-files-compact td:nth-child(2){display:block}.local-file-browser.local-files-compact>.table-scroll{min-height:0;flex:1;overflow:auto}
-.task-body .compact-transfer-metrics{display:flex;gap:7px;font-variant-numeric:tabular-nums}
+.task-body .compact-transfer-metrics{display:flex;flex-wrap:wrap;gap:7px;font-variant-numeric:tabular-nums}
 .dockable-tasks .task-heading{padding:0 5px;height:29px;min-height:29px;gap:4px}
 .dockable-tasks .task-heading button{margin:0;padding:2px 5px;font-size:10px}
 .dockable-tasks .task-heading .task-drag{flex:1;text-align:left;border:0;background:transparent;cursor:move;touch-action:none;user-select:none;min-width:80px;overflow:hidden}

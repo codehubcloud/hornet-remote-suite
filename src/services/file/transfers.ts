@@ -15,6 +15,7 @@ import { clearableTransferStates } from '../../packages/core/transfer-progress';
 import type { TransferContext } from './tree-transfers';
 import type { FtpTransfers } from '../ftp/transfers';
 import { hashTransferStream,hashRemoteFile,type HashProgress } from './transfer-hash';
+import {sftpRead} from './sftp-read';
 
 interface Plan { ftpText?:boolean; transport?:'ftp'|'s3';expectedTarget?:TransferContext['expectedTarget'];preserveModified?:boolean;expectedSource?:TransferContext['expectedSource'];remoteParent?:string; localPath:string; localParent:string; remotePath:string; temp:string; profileRevision:number; sourceHash?:string; sourceSize?:number; committing?:boolean }
 export interface TransferTask { snapshot:TaskSnapshot;owner:string;key:string;hash:string;plan:Plan; abort?:AbortController; stop?:'paused'|'cancelled' }
@@ -63,11 +64,11 @@ export class Transfers {
   private pump(){
     if(this.stopped)return;
     for(const t of this.tasks.values()){
-      if(this.running.size>=4)break;
+      if(this.running.size>=8)break;
       if(t.snapshot.state!=='queued')continue;
       if([...this.running].some(id=>{const running=this.tasks.get(id);return running&&this.destination(running)===this.destination(t);}))continue;
       const active=[...this.running].filter(id=>this.tasks.get(id)?.snapshot.profileId===t.snapshot.profileId).length;
-      if(active>=2)continue;
+      if(active>=(t.plan.transport?2:4))continue;
       this.running.add(t.snapshot.taskId);
       void this.run(t).finally(()=>{this.running.delete(t.snapshot.taskId);this.pump();});
     }
@@ -103,12 +104,12 @@ export class Transfers {
       const remoteHash=async(path:string,total=size)=>{
         let canonical=path;
         if(!posix.isAbsolute(path)){
-          try{canonical=await remoteRealpath(sftp,path);}catch{return localHash(sftp.createReadStream(path),total);}
+          try{canonical=await remoteRealpath(sftp,path);}catch{return localHash(sftpRead(sftp,path,{size:total,signal}),total);}
         }
         check();
-        return hashRemoteFile(this.connections.get(t.owner,lease!.connectionId).client,canonical,total,signal,()=>sftp.createReadStream(path),progress);
+        return hashRemoteFile(this.connections.get(t.owner,lease!.connectionId).client,canonical,total,signal,()=>sftpRead(sftp,path,{size:total,signal}),progress);
       };
-      const readSource=(start=0,end?:number):Readable=>upload?createReadStream(p.localPath,{start,end,highWaterMark:1024*1024}):sftp.createReadStream(p.remotePath,{start,end});
+      const readSource=(start=0,end?:number):Readable=>upload?createReadStream(p.localPath,{start,end,highWaterMark:1024*1024}):sftpRead(sftp,p.remotePath,{size,start,end,signal});
       const sourceHash=upload?await localHash(readSource()):await remoteHash(p.remotePath);check();
       if((p.expectedSource?.hash&&p.expectedSource.hash!==sourceHash)||(p.sourceHash&&p.sourceHash!==sourceHash))throw new AppError('FILE_CONFLICT','源文件已改变，拒绝续传。');
       p.sourceHash=sourceHash;p.sourceSize=size;t.snapshot.totalBytes=size;this.persist(t);

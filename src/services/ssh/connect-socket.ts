@@ -17,6 +17,9 @@ export function connectSocket(host:string,port:number,signal:AbortSignal,timeout
  return new Promise((resolve,reject)=>{
   if(signal.aborted){reject(new AppError('SSH005','SSH 连接已取消或超时。'));return;}
   const socket=createConnection({host,port});
+  // SFTP control packets and interactive input should not wait for the TCP
+  // small-packet coalescing timer between request/response exchanges.
+  socket.setNoDelay(true);
   const cleanup=()=>{clearTimeout(timer);signal.removeEventListener('abort',cancel);socket.off('connect',connected);socket.off('error',failed);};
   const fail=(error:AppError)=>{cleanup();socket.destroy();reject(error);};
   const failed=(error:Error)=>fail(connectionError(error,host,port));

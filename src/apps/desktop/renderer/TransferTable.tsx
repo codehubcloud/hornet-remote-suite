@@ -3,7 +3,7 @@ import { t as tr } from './i18n';
 import {transferDateTime} from './transfer-date-time';
 import { useStore } from './store';
 import { formatBytes } from './FileView';
-import { TransferProgress,transferDuration,transferStateLabels } from '../../../packages/core/transfer-progress';
+import { TransferProgress,transferDuration,transferElapsedDuration,transferStateLabels } from '../../../packages/core/transfer-progress';
 import {useColumnWidths,minColumnWidth,maxColumnWidth} from './use-column-widths';
 const columns=['名称','状态','进度','大小','本地路径','方向','远程路径','速度','预计剩余时间','消耗时间','开始时间','结束时间','操作'];
 export function TransferTable(){
@@ -20,7 +20,7 @@ export function TransferTable(){
    <td className={'task-state '+task.state}>{tr(transferStateLabels[task.verification?'verifying':task.state])}{task.verification&&<small className="task-verification">SHA-256 · {task.verification.method==='remote'?tr('远端')+' · ':''}{formatBytes(task.verification.bytes)} / {formatBytes(task.verification.totalBytes)}</small>}{task.error&&<small className="transfer-error" title={task.error}>{task.error}</small>}</td>
    <td className="transfer-progress-cell"><span>{m.percent.toFixed(1)}%</span><div className="progress" role="progressbar" aria-label={tr('传输进度')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.percent)}><i style={{width:m.percent+'%'}}/></div><small>{formatBytes(task.transferredBytes)} / {formatBytes(task.totalBytes)}</small></td>
    <td>{formatBytes(task.transferredBytes)} / {formatBytes(task.totalBytes)}</td><td className="transfer-path" title={task.localPath}>{task.localPath??'—'}</td><td className="task-direction" title={tr(task.direction==='upload'?'本地 → 远端':'远端 → 本地')}>{task.direction==='upload'?'→':'←'}</td><td className="transfer-path" title={task.remotePath}>{task.remotePath??'—'}</td>
-   <td>{m.speed>0?formatBytes(m.speed)+'/s':'—'}</td><td>{task.state==='succeeded'?'00:00':m.remainingSeconds===undefined?'—':transferDuration(m.remainingSeconds)}</td><td>{transferDuration(m.elapsedSeconds)}</td>
+   <td>{m.speed>0?formatBytes(m.speed)+'/s':'—'}</td><td>{task.state==='succeeded'?'00:00':m.remainingSeconds===undefined?'—':transferDuration(m.remainingSeconds)}</td><td>{transferElapsedDuration(m.elapsedSeconds,tr)}</td>
    <td className="transfer-timestamp">{task.startedAt?transferDateTime(task.startedAt):'—'}</td><td className="transfer-timestamp">{['succeeded','cancelled','failed'].includes(task.state)?transferDateTime(task.updatedAt):'—'}</td><td><div className="task-actions">{['queued','running','verifying'].includes(task.state)&&<button onClick={()=>void window.hornet.task.pause(task.taskId,task.revision).catch(s.fail)}>{tr('暂停')}</button>}{['paused','failed'].includes(task.state)&&<button onClick={()=>void window.hornet.task.resume(task.taskId,task.revision).catch(s.fail)}>{tr('恢复')}</button>}{!['succeeded','committing','cancelled'].includes(task.state)&&<button onClick={()=>void window.hornet.task.cancel(task.taskId,task.revision).catch(s.fail)}>{tr('取消')}</button>}</div></td>
   </tr>;
  })}</tbody></table></div></div>;

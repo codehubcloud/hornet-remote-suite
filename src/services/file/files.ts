@@ -6,6 +6,7 @@ import { AppError } from '../../packages/core/errors';
 import type { FilePage } from '../../packages/contracts';
 import type { SFTPWrapper,Stats } from 'ssh2';
 import { scanTree,treeName } from './tree';
+import {sftpRead} from './sftp-read';
 export function stat(sftp:SFTPWrapper,path:string):Promise<Stats>{return new Promise((resolve,reject)=>sftp.lstat(path,(e,s)=>e?reject(e):resolve(s)));}
 export function realpath(sftp:SFTPWrapper,path:string):Promise<string>{return new Promise((resolve,reject)=>sftp.realpath(path,(e,p)=>e?reject(e):resolve(p)));}
 export function unlink(sftp:SFTPWrapper,path:string):Promise<void>{return new Promise((resolve,reject)=>sftp.unlink(path,e=>e?reject(e):resolve()));}
@@ -17,7 +18,7 @@ export class Files {
     const sftp=await this.connections.sftp(owner,id),parent=await realpath(sftp,posix.dirname(path)),canonical=posix.join(parent,posix.basename(path));
     let info:Stats;try{info=await stat(sftp,canonical);}catch(error){if((error as {code?:number}).code===2)return {transport:'ssh',path:canonical};throw error;}
     const file:import('../../packages/contracts/file-transfer').TransferFile={path:canonical,kind:info.isSymbolicLink()?'link':info.isFile()?'file':info.isDirectory()?'directory':'other',size:info.size,modified:info.mtime*1000};
-    if(withHash&&file.kind==='file'){file.hash=await hashFile(sftp.createReadStream(canonical));const after=await stat(sftp,canonical);if(!after.isFile()||after.isSymbolicLink()||after.size!==info.size||after.mtime!==info.mtime)throw new AppError('FILE_CONFLICT','目标文件在比较期间发生变化。');}
+    if(withHash&&file.kind==='file'){file.hash=await hashFile(sftpRead(sftp,canonical,{size:info.size}));const after=await stat(sftp,canonical);if(!after.isFile()||after.isSymbolicLink()||after.size!==info.size||after.mtime!==info.mtime)throw new AppError('FILE_CONFLICT','目标文件在比较期间发生变化。');}
     return {transport:'ssh',path:canonical,file};
   }
   private async treeDirectory(owner:string,id:string,path:string){
@@ -33,7 +34,7 @@ export class Files {
       return {truncated:page.truncated,entries:page.entries.map(e=>({...e,path:e.name}))};
     },names);
   }
-  async treeHash(owner:string,id:string,root:string,path:string){for(const part of path.split('/'))treeName(part);const target=posix.join(root,path);await this.treeDirectory(owner,id,root);const sftp=await this.treeDirectory(owner,id,posix.dirname(target)),before=await stat(sftp,target);if(!before.isFile()||before.isSymbolicLink())throw new AppError('FILE_CONFLICT','源必须为普通文件。');const hash=await hashFile(sftp.createReadStream(target));const after=await stat(sftp,target);if(!after.isFile()||after.isSymbolicLink()||before.size!==after.size||before.mtime!==after.mtime)throw new AppError('FILE_CONFLICT','比较期间文件发生变化。');return {size:after.size,modified:after.mtime*1000,hash};}
+  async treeHash(owner:string,id:string,root:string,path:string){for(const part of path.split('/'))treeName(part);const target=posix.join(root,path);await this.treeDirectory(owner,id,root);const sftp=await this.treeDirectory(owner,id,posix.dirname(target)),before=await stat(sftp,target);if(!before.isFile()||before.isSymbolicLink())throw new AppError('FILE_CONFLICT','源必须为普通文件。');const hash=await hashFile(sftpRead(sftp,target,{size:before.size}));const after=await stat(sftp,target);if(!after.isFile()||after.isSymbolicLink()||before.size!==after.size||before.mtime!==after.mtime)throw new AppError('FILE_CONFLICT','比较期间文件发生变化。');return {size:after.size,modified:after.mtime*1000,hash};}
   async treeMkdir(owner:string,id:string,root:string,path:string){
     const parts=path.split('/');for(const part of parts)treeName(part);
     const target=posix.join(root,path);

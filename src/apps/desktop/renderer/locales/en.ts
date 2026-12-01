@@ -1217,4 +1217,8 @@ export const english:Record<string,string> = {
   "打开方式": "Open with",
   "无法读取系统关联应用": "Cannot read system file associations",
   "未找到关联应用": "No associated applications found",
+  "天": "d",
+  "小时": "h",
+  "分": "m",
+  "秒": "s",
 };

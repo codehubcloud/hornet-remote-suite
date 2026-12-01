@@ -3,7 +3,7 @@ import { generateKeyPairSync,createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { createServer,createConnection,type Socket,type Server as TcpServer } from 'node:net';
 interface Handle { path:string;directory?:boolean;read?:boolean }
-export async function sshFixture(options:{remoteSystem?:string;directoryReadDelayMs?:number;authorizedKey?:string;networkProxy?:boolean;hashDelayMs?:number;remoteHash?:'supported'|'corrupt';atomicRename?:boolean;password?:string;writeDelay?:number;key?:string;directoryTracking?:boolean;procReadlink?:boolean;procProbeDelayMs?:number;rejectTrackingExec?:boolean}={}){
+export async function sshFixture(options:{remoteSystem?:string;readDelayMs?:number;directoryReadDelayMs?:number;authorizedKey?:string;networkProxy?:boolean;hashDelayMs?:number;remoteHash?:'supported'|'corrupt';atomicRename?:boolean;password?:string;writeDelay?:number;key?:string;directoryTracking?:boolean;procReadlink?:boolean;procProbeDelayMs?:number;rejectTrackingExec?:boolean}={}){
  const key=options.key??generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs1',format:'pem'},publicKeyEncoding:{type:'pkcs1',format:'pem'}}).privateKey;
  const directories=new Set(['/','/tmp','/tmp/space dir']);const shellCwds=new Map<number,string>(),shellInputs=new Map<number,string>();
  const shellBytes=new Map<number,Buffer>();
@@ -11,7 +11,7 @@ export async function sshFixture(options:{remoteSystem?:string;directoryReadDela
  const shellSizes=new Map<number,{cols:number;rows:number}>();
  const ptyRequests:{term:string;cols:number;rows:number}[]=[];
  const modes=new Map<string,number>(),mtimes=new Map<string,number>();
- const files=new Map<string,Buffer>([['/hello.txt',Buffer.from('hello 世界\n')]]);const clients=new Set<Connection>();let authCount=0,shellCount=0;
+ const files=new Map<string,Buffer>([['/hello.txt',Buffer.from('hello 世界\n')]]);const clients=new Set<Connection>();let authCount=0,shellCount=0,pendingReads=0,maxPendingReads=0;
  const remoteHashes:string[]=[],readBytes=new Map<string,number>();
  const server=new Server({hostKeys:[key]},client=>{
   clients.add(client);client.on('error',()=>{});client.on('close',()=>clients.delete(client));
@@ -122,7 +122,7 @@ export async function sshFixture(options:{remoteSystem?:string;directoryReadDela
    if(!files.has(p)||(flags&16))files.set(p,Buffer.alloc(0));
    handle(id,{path:p});
   });
-  sftp.on('READ',(id:number,h:Buffer,offset:number,length:number)=>{const v=handles.get(h.toString()),data=v&&files.get(v.path);if(!data||!v)return status(id,4);if(offset>=data.length)return status(id,1);const chunk=data.subarray(offset,Math.min(data.length,offset+length));readBytes.set(v.path,(readBytes.get(v.path)??0)+chunk.length);sftp.data(id,chunk);});
+  sftp.on('READ',(id:number,h:Buffer,offset:number,length:number)=>{const v=handles.get(h.toString()),data=v&&files.get(v.path);if(!data||!v)return status(id,4);if(offset>=data.length)return status(id,1);const chunk=data.subarray(offset,Math.min(data.length,offset+length));readBytes.set(v.path,(readBytes.get(v.path)??0)+chunk.length);pendingReads++;maxPendingReads=Math.max(maxPendingReads,pendingReads);const reply=()=>{pendingReads--;if(!closed)sftp.data(id,chunk);};if(options.readDelayMs)setTimeout(reply,options.readDelayMs);else reply();});
   sftp.on('WRITE',(id:number,h:Buffer,offset:number,data:Buffer)=>{
    const run=()=>{const v=handles.get(h.toString());if(!v)return status(id,4);const prev=files.get(v.path)??Buffer.alloc(0);const updated=Buffer.alloc(Math.max(prev.length,offset+data.length));prev.copy(updated);data.copy(updated,offset);files.set(v.path,updated);status(id);};
    options.writeDelay?setTimeout(run,options.writeDelay):run();
@@ -146,5 +146,5 @@ export async function sshFixture(options:{remoteSystem?:string;directoryReadDela
   });
   await new Promise<void>(resolve=>proxy!.listen(0,'127.0.0.1',resolve));port=(proxy.address() as {port:number}).port;
  }
- return {writeShell(pid:number,data:string){shellStreams.get(pid)?.write(data);},setShellTitle(pid:number,title:string){shellStreams.get(pid)?.write("\x1b]2;"+title+"\x07");},ptyRequests,port,key,files,directories,mtimes,remoteHashes,readBytes,get shellSizes(){return [...shellSizes.entries()];},get shellBytes(){return [...shellBytes.entries()];},get shellInputs(){return [...shellInputs.entries()];},get shellPaths(){return [...shellCwds.values()];},get authCount(){return authCount;},get shellCount(){return shellCount;},blackhole(){if(!proxy)throw new Error('networkProxy required');for(const link of links)link.blocked=true;},disconnect(){for(const c of clients)c.end();},async close(){for(const link of links){link.front.destroy();link.back.destroy();}for(const c of clients)c.end();if(proxy)await new Promise<void>(resolve=>proxy!.close(()=>resolve()));await new Promise<void>(resolve=>server.close(()=>resolve()));}};
+ return {writeShell(pid:number,data:string){shellStreams.get(pid)?.write(data);},setShellTitle(pid:number,title:string){shellStreams.get(pid)?.write("\x1b]2;"+title+"\x07");},ptyRequests,port,key,files,directories,mtimes,remoteHashes,readBytes,get maxPendingReads(){return maxPendingReads;},get shellSizes(){return [...shellSizes.entries()];},get shellBytes(){return [...shellBytes.entries()];},get shellInputs(){return [...shellInputs.entries()];},get shellPaths(){return [...shellCwds.values()];},get authCount(){return authCount;},get shellCount(){return shellCount;},blackhole(){if(!proxy)throw new Error('networkProxy required');for(const link of links)link.blocked=true;},disconnect(){for(const c of clients)c.end();},async close(){for(const link of links){link.front.destroy();link.back.destroy();}for(const c of clients)c.end();if(proxy)await new Promise<void>(resolve=>proxy!.close(()=>resolve()));await new Promise<void>(resolve=>server.close(()=>resolve()));}};
 }

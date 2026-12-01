@@ -5,7 +5,7 @@ import { connectSocket } from '../../services/ssh/connect-socket';
 
 vi.mock('node:net',()=>({createConnection:vi.fn()}));
 function pendingSocket(){
- vi.useFakeTimers();const socket=Object.assign(new EventEmitter(),{destroy:vi.fn()});
+ vi.useFakeTimers();const socket=Object.assign(new EventEmitter(),{destroy:vi.fn(),setNoDelay:vi.fn()});
  vi.mocked(createConnection).mockReturnValue(socket as unknown as Socket);return socket;
 }
 afterEach(()=>{vi.useRealTimers();vi.clearAllMocks();});
@@ -23,6 +23,7 @@ it('immediately cancels a pending TCP socket and clears its deadline',async()=>{
 it('hands off a connected socket without leaving a network timer that could interrupt credentials',async()=>{
  const socket=pendingSocket(),controller=new AbortController(),pending=connectSocket('online.example',22,controller.signal);
  socket.emit('connect');await expect(pending).resolves.toBe(socket);await vi.advanceTimersByTimeAsync(20000);controller.abort();
+ expect(socket.setNoDelay).toHaveBeenCalledWith(true);
  expect(socket.destroy).not.toHaveBeenCalled();expect(vi.getTimerCount()).toBe(0);
 });
 it('reports DNS failure and destroys the pending socket without waiting for its deadline',async()=>{

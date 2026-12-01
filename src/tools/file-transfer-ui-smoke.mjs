@@ -62,7 +62,10 @@ try{
  await expect(tasks.getByRole('columnheader',{name:'开始时间',exact:true})).toBeVisible();
  await expect(tasks.getByRole('columnheader',{name:'结束时间',exact:true})).toBeVisible();
  const completed=tasks.locator('.task').filter({hasText:'progress.bin'});await expect(completed.locator('.transfer-timestamp').nth(0)).toHaveText(times[0]);await expect(completed.locator('.transfer-timestamp').nth(1)).toHaveText(times[1]);
- const nameHeader=tasks.getByRole('columnheader',{name:'名称',exact:true}),stateHeader=tasks.getByRole('columnheader',{name:'状态',exact:true}),nameGrip=tasks.getByRole('separator',{name:'调整列宽：名称',exact:true});
+  await expect(tasks.getByRole('columnheader',{name:'消耗时间',exact:true})).toBeVisible();
+  const elapsed=completed.locator('td').nth(9);await expect(elapsed).toHaveText(/^(?:\d+天 )?(?:\d+小时 )?(?:\d+分 )?\d+秒$/);
+  const finishedElapsed=await elapsed.innerText();await page.waitForTimeout(1200);await expect(elapsed).toHaveText(finishedElapsed);
+  const nameHeader=tasks.getByRole('columnheader',{name:'名称',exact:true}),stateHeader=tasks.getByRole('columnheader',{name:'状态',exact:true}),nameGrip=tasks.getByRole('separator',{name:'调整列宽：名称',exact:true});
  const columnWidth=async header=>(await header.boundingBox()).width;
  const originalWidth=await columnWidth(nameHeader),neighbourWidth=await columnWidth(stateHeader);
  async function resizeColumn(grip,delta,cancel=false){await grip.scrollIntoViewIfNeeded();const box=await grip.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+delta,box.y+box.height/2,{steps:10});if(cancel)await page.keyboard.press('Escape');await page.mouse.up();}

@@ -8,6 +8,7 @@ import { AppError } from '../../packages/core/errors';
 import { PathGrants } from '../../packages/security/path-grants';
 import type { LocalDirectory } from '../../packages/contracts/local-files';
 import { scanTree } from './tree';
+import {mapConcurrent} from '../../packages/core/concurrent';
 
 // Roots originate in the OS directory picker, main process home or an owned local terminal cwd. The renderer passes
 // an opaque root ID and relative paths; junctions cannot widen that grant.
@@ -40,10 +41,13 @@ export class LocalFiles {
   const {root,path,rel}=await this.path(owner,id,value);
   const entries:LocalDirectory['entries']=[];
   const dir=await opendir(path);
-  for await(const item of dir){
+  const batch:import('node:fs').Dirent[]=[];
+  const append=async(item:import('node:fs').Dirent)=>{
    try{const info=await lstat(join(path,item.name));entries.push({name:item.name,path:relative(root.path,join(path,item.name)),kind:info.isSymbolicLink()?'link':info.isDirectory()?'directory':info.isFile()?'file':'other',size:info.size,modified:info.mtimeMs});}
    catch{/* Entries removed during enumeration are omitted. */}
-  }
+  };
+  for await(const item of dir){batch.push(item);if(batch.length===64){await mapConcurrent(batch,4,append);batch.length=0;}}
+  await mapConcurrent(batch,4,append);
   entries.sort((a,b)=>Number(b.kind==='directory')-Number(a.kind==='directory')||a.name.localeCompare(b.name));
   return {rootId:id,rootPath:root.path,path:rel,entries,truncated:false};
  }
