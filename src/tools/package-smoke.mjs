@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import { dismissStartupSessions,closeTestApplication } from './session-dialog-helper.mjs';
 
 // Match the startup and page action allowance: page.setDefaultTimeout does not
 // affect expect's separate 5-second default on slower native CI runners.
@@ -43,7 +43,7 @@ try {
   app.process().stderr.on('data', chunk => process.stderr.write(chunk));
   const page = await app.firstWindow();
   page.setDefaultTimeout(30000);
-  await dismissStartupSessions(page);
+  await dismissStartupSessions(page,app);
   console.log('Packaged startup dialog and renderer ready.');
   const retained = await page.evaluate(() => window.hornet.profiles.list());
   if (!retained.some(profile => profile.profileId === legacyProfile.profileId && profile.revision === legacyProfile.revision && profile.name === legacyProfile.name)) throw new Error('Upgrade lost the existing profile.');
@@ -82,10 +82,11 @@ try {
   console.error('Packaged smoke failed:', error);
   throw error;
 } finally {
-  if (app) {
+  try{if (app) {
     // Automated tests must not wait for the application's interactive exit prompt.
-    await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
+    await closeTestApplication(app);
+  }}finally{
+   await server.close();
+   await rm(data, { recursive: true, force: true, maxRetries: 4 });
   }
-  await server.close();
-  await rm(data, { recursive: true, force: true, maxRetries: 4 });
 }

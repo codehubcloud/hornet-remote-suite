@@ -1,5 +1,18 @@
 import { expect } from '@playwright/test';
 const sessionPromptPages=new WeakSet();
+export async function presentTestApplication(app){
+ await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.webContents.setBackgroundThrottling(false);if(window.isMinimized())window.restore();window.show();window.focus();}});
+}
+// Return from the main-process evaluation before exiting it. If the protocol
+// stops responding, bound teardown and fail instead of hiding an earlier UI
+// timeout behind an indefinitely pending app.exit evaluation.
+export async function closeTestApplication(app){
+ const child=app.process();if(child.exitCode!==null||child.signalCode!==null)return;
+ let timer;const exited=new Promise(resolve=>child.once('exit',()=>resolve(true)));
+ void app.evaluate(({app})=>{setImmediate(()=>app.exit(0));}).catch(()=>{});
+ const closed=await Promise.race([exited,new Promise(resolve=>{timer=setTimeout(()=>resolve(false),5000);})]);clearTimeout(timer);
+ if(!closed){child.kill();throw new Error('Test application did not exit within 5 seconds.');}
+}
 // Unrelated fixtures accept the normal session-close prompt. A test can install
 // its own dialog listener to exercise cancellation or inspect the actual message.
 function acceptSessionPrompts(page){
@@ -16,7 +29,8 @@ export async function dismissStartupGuide(page){
  if(await guide.isVisible())await guide.getByRole('button',{name:'开始使用',exact:true}).click();
 }
 // Exercise the normal startup preference so unrelated smoke tests can reach their workspace.
-export async function dismissStartupSessions(page){
+export async function dismissStartupSessions(page,app){
+ if(app)await presentTestApplication(app);await page.bringToFront();
  acceptSessionPrompts(page);
  await dismissStartupGuide(page);
  const dialog=page.getByRole('dialog',{name:'会话',exact:true});

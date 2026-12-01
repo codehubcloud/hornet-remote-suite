@@ -4,14 +4,14 @@ import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import { dismissStartupSessions,presentTestApplication,closeTestApplication } from './session-dialog-helper.mjs';
 const expect=baseExpect.configure({timeout:30000});
 await mkdir('test-results',{recursive:true});await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/interface-zoom-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
 const server=await createRequire(import.meta.url)(resolve('test-results/interface-zoom-fixture.cjs')).sshFixture();
 const data=await mkdtemp(join(tmpdir(),'hornet-zoom-ui-')),env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;
 const executable=process.env.HORNET_PACKAGED_EXECUTABLE;
 let app,page,primaryId;
-const launch=()=>electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});
+const launch=async()=>{const launched=await electron.launch({...(executable?{executablePath:executable}:{}),args:[...(process.platform==='linux'?['--no-sandbox']:[]),...(!executable?['.']:[])],env,timeout:60000});await launched.firstWindow();await presentTestApplication(launched);return launched;};
 const level=()=>app.evaluate(({BrowserWindow},id)=>BrowserWindow.fromId(id).webContents.getZoomLevel(),primaryId);
 const press=(key,shift=false)=>app.evaluate(({BrowserWindow},{id,key,shift})=>{const contents=BrowserWindow.fromId(id).webContents;for(const type of ['keyDown','keyUp'])contents.sendInputEvent({type,keyCode:key,modifiers:['control',...(shift?['shift']:[])]});},{id:primaryId,key,shift});
 try{
@@ -48,8 +48,8 @@ try{
  await expect.poll(()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().map(w=>w.webContents.getZoomLevel()))).toEqual([0.5,0.5]);
  await app.evaluate(({BrowserWindow},id)=>BrowserWindow.getAllWindows().find(w=>w.id!==id).destroy(),primaryId);
  await page.reload();await expect(page.locator('.app-shell')).toBeVisible();await expect.poll(level).toBe(0.5);
- await app.evaluate(({app})=>app.exit(0)).catch(()=>{});app=await launch();page=await app.firstWindow();primaryId=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].id);await expect(page.locator('.app-shell')).toBeVisible();await expect.poll(level).toBe(0.5);
+ await closeTestApplication(app);app=await launch();page=await app.firstWindow();primaryId=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].id);await expect(page.locator('.app-shell')).toBeVisible();await expect.poll(level).toBe(0.5);
  await press('0');await expect.poll(level).toBe(0);
  console.log('Interface zoom passed: whole-page DPR, input focus, Ctrl +/=/-/0, numpad, unchanged live SSH input/session, terminal resize, new window, reload and restart persistence.');
 }catch(error){if(page)await page.screenshot({path:'test-results/interface-zoom-failure.png',timeout:5000}).catch(()=>{});throw error;}
-finally{if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{try{if(app)await closeTestApplication(app);}finally{await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}}

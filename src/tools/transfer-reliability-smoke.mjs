@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp,mkdir,rm,writeFile,readFile } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dismissStartupSessions } from './session-dialog-helper.mjs';
+import { dismissStartupSessions,closeTestApplication } from './session-dialog-helper.mjs';
 
 await mkdir('test-results',{recursive:true});
 await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/transfer-reliability-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
@@ -16,7 +16,7 @@ if(!executable&&process.argv.includes('--packaged'))executable=process.platform=
 let app;
 try{
  app=await electron.launch({...(executable?{executablePath:executable}:{}),args:process.platform==='linux'?['--no-sandbox',...(!executable?['.']:[])]:executable?[]:['.'],env,timeout:60000});
- const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page);
+ const page=await app.firstWindow();page.setDefaultTimeout(20000);await dismissStartupSessions(page,app);
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},source);
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);
@@ -44,6 +44,6 @@ try{
  expect(errors).toEqual([]);await expect(page.locator('.error-banner')).toHaveCount(0);
  console.log('Transfer reliability passed: actual backend, remote SHA-256, no upload readback, single download, live verification UI, responsive X11 status and power-event recovery.');
 }finally{
- if(app)await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
- await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+ try{if(app)await closeTestApplication(app);}
+ finally{await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
 }
