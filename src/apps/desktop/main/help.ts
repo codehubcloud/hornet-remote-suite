@@ -6,13 +6,15 @@ import { checkForUpdates,helpBase,helpLinks } from '../../../packages/core/help'
 import { manualHtml } from '../../../packages/core/help-content';
 import type { AppInfo,HelpLink,UpdateDownload } from '../../../packages/contracts/help';
 import { UpdateCache,updateInstallerName } from './update-cache';
+import {createUpdateFetch} from './update-fetch';
+const updateFetch=createUpdateFetch(options=>net.request(options));
 export const appInfo=():AppInfo=>({version:app.getVersion(),platform:process.platform,arch:process.arch,electron:process.versions.electron,chrome:process.versions.chrome,node:process.versions.node});
 export async function openHelpLink(link:HelpLink){await shell.openExternal(helpLinks[link]);}
 const updateCache=()=>new UpdateCache(join(app.getPath('userData'),'updates'),app.getVersion(),process.platform,process.arch);
 export async function checkUpdates(){
  const cache=updateCache(),pending=await cache.load();
  try{
-  const info=await checkForUpdates(app.getVersion(),net.fetch.bind(net) as typeof fetch);
+  const info=await checkForUpdates(app.getVersion(),updateFetch);
   return pending?.version===info.latest?{...info,installerAvailable:true,downloaded:cache.download(pending)}:info;
  }catch(error){if(pending)return cache.info(pending);throw error;}
 }
@@ -27,21 +29,21 @@ async function responseBytes(response:Response,limit:number){
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return bytes;
 }
 async function latestRelease(){
- const response=await net.fetch('https://api.github.com/repos/codehubcloud/hornet-remote-suite-release/releases/latest',{headers:updateHeaders,signal:AbortSignal.timeout(20000),redirect:'error'});
+ const response=await updateFetch('https://api.github.com/repos/codehubcloud/hornet-remote-suite-release/releases/latest',{headers:updateHeaders,signal:AbortSignal.timeout(20000),redirect:'error'});
  const bytes=await responseBytes(response,262144);
  return JSON.parse(new TextDecoder().decode(bytes)) as {tag_name:string;draft:boolean;prerelease:boolean;assets:{name:string;browser_download_url:string}[]};
 }
 export function downloadUpdate(onProgress:(progress:Progress)=>void):Promise<UpdateDownload>{
  if(downloadWork)return downloadWork;
  downloadWork=(async()=>{
-  const release=await latestRelease(),version=release.tag_name?.replace(/^v/,''),info=await checkForUpdates(app.getVersion(),net.fetch.bind(net) as typeof fetch);
+  const release=await latestRelease(),version=release.tag_name?.replace(/^v/,''),info=await checkForUpdates(app.getVersion(),updateFetch);
   if(!info.available||version!==info.latest||release.draft||release.prerelease)throw new Error('No verified update is available. Check for updates again.');
   const name=updateInstallerName(version,process.platform,process.arch),checksumName='SHA256SUMS';
   const asset=(release.assets??[]).find(item=>item.name===name),checksums=(release.assets??[]).find(item=>item.name===checksumName);
   const assetPrefix=`${helpBase}/releases/download/v${version}/`;
   if(!asset||!checksums)throw new Error('The release is missing a trusted installer or checksum.');
   if(asset.browser_download_url!==assetPrefix+asset.name||checksums.browser_download_url!==assetPrefix+checksums.name)throw new Error('The release contains an untrusted download URL.');
-  const manifestResponse=await net.fetch(checksums.browser_download_url,{signal:AbortSignal.timeout(30000),redirect:'follow'});
+  const manifestResponse=await updateFetch(checksums.browser_download_url,{signal:AbortSignal.timeout(30000),redirect:'follow'});
   const manifest=new TextDecoder().decode(await responseBytes(manifestResponse,32768));
   const checksumLine=manifest.split(/\r?\n/).find(line=>line.endsWith(`  ${name}`)||line.endsWith(` *${name}`));
   const expected=checksumLine?.match(/^([a-f0-9]{64})\s+\*?(.+)$/i);
@@ -55,7 +57,7 @@ export function downloadUpdate(onProgress:(progress:Progress)=>void):Promise<Upd
    await cache.save(receipt);onProgress({receivedBytes:existingSize,totalBytes:existingSize,state:'downloaded'});return cache.download(receipt);
   }
   const finalPath=join(dir,name),tempPath=finalPath+'.download';await rm(tempPath,{force:true});
-  const response=await net.fetch(asset.browser_download_url,{signal:AbortSignal.timeout(30*60*1000),redirect:'follow'});
+  const response=await updateFetch(asset.browser_download_url,{signal:AbortSignal.timeout(30*60*1000),redirect:'follow'});
   if(!response.ok||!response.body)throw new Error(`Installer download failed: HTTP ${response.status}`);
   const length=Number(response.headers.get('content-length'));const totalBytes=Number.isSafeInteger(length)&&length>0?length:null;
   if(totalBytes!==null&&totalBytes>1_500_000_000)throw new Error('Installer download is too large.');

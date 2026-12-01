@@ -1,4 +1,5 @@
 import {FileAssociations} from './file-associations';
+import {assetResponse} from './asset-response';
 import { ExternalEditor } from './external-editor';
 import { systemFileMenu } from './system-file-menu';
 import { InterfaceZoom,zoomShortcut } from './interface-zoom';
@@ -10,12 +11,11 @@ import { TransferSchedules } from './transfer-schedules';
 import { scheduleInput } from '../../../packages/contracts/transfer-schedules';
 import { IdentityStore } from './identity-store';
 import { identitySchema } from '../../../packages/contracts/identities';
-import { app,BrowserWindow,dialog,clipboard,ClipboardItem,ipcMain,protocol,net,screen,nativeImage,type IpcMainInvokeEvent,type IpcMainEvent } from 'electron';
+import { app,BrowserWindow,dialog,clipboard,ClipboardItem,ipcMain,protocol,screen,nativeImage,type IpcMainInvokeEvent,type IpcMainEvent } from 'electron';
 import { FullscreenController } from './fullscreen';
 import { configureFileDialogs } from './file-dialogs';
 import { plainRtf } from './rtf';
 import { join,basename,resolve,sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { readFile,writeFile,stat,realpath } from 'node:fs/promises';
 import { z } from 'zod';
 import { envelopeSchema,schemas,profileSchema,profileCredentialSchema,terminalAckSchema,terminalInputSchema,type HornetEvent,type Profile,type TaskSnapshot } from '../../../packages/contracts';
@@ -297,12 +297,7 @@ async function bootstrap(){
   });
   app.dock?.setIcon(join(__dirname,'icon.png'));
   const assets=resolve(__dirname,'renderer');
-  protocol.handle('app',request=>{
-    const url=new URL(request.url);
-    const file=resolve(assets,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));
-    if(url.hostname!=='hornet'||!file.startsWith(assets+sep))return new Response('Forbidden',{status:403});
-    return net.fetch(pathToFileURL(file).toString());
-  });
+  protocol.handle('app',request=>assetResponse(assets,request));
   credentialEncryption=new CredentialEncryption(join(app.getPath('userData'),'credentials','master-key.json'));
   vault=new Vault(join(app.getPath('userData'),'credentials','vault.json'),credentialEncryption);
   identities=new IdentityStore(join(app.getPath('userData'),'credentials','identities.json'),credentialEncryption);

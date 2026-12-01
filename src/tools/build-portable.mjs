@@ -1,0 +1,33 @@
+import {readFile,writeFile,mkdir,stat,readdir} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+import {resolve,join,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const require=createRequire(import.meta.url),root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+if(process.platform!=='win32'||process.arch!=='x64')throw Error('Build the Windows x64 portable ZIP on Windows x64.');
+const [installerArg,digestArg,outputArg]=process.argv.slice(2),version=JSON.parse(await readFile(join(root,'package.json'),'utf8')).version;
+if(!installerArg||!digestArg||!outputArg||!/^[a-f0-9]{64}$/i.test(digestArg))throw Error('Usage: node tools/build-portable.mjs <published-installer> <sha256> <new-output-directory>');
+const installer=resolve(installerArg),output=resolve(outputArg),base=`Hornet-Remote-Suite-${version}-windows-x64-portable`;
+async function hash(path){const value=createHash('sha256');for await(const chunk of createReadStream(path))value.update(chunk);return value.digest('hex');}
+if(await hash(installer)!==digestArg.toLowerCase())throw Error('Published installer SHA-256 mismatch.');
+try{await stat(output);throw Error('Output directory already exists; choose a new one.');}catch(error){if(error.code!=='ENOENT')throw error;}
+await mkdir(output,{recursive:true});
+const extract=join(output,'installer-payload'),folder=join(output,base),app=join(folder,'app');await mkdir(extract);await mkdir(app,{recursive:true});
+const full7z=join(dirname(require.resolve('electron-winstaller/package.json')),'vendor','7z-x64.exe');
+const {getPath7za}=require('app-builder-lib/out/toolsets/7zip'),archive7z=await getPath7za();
+const run=(exe,args,cwd=root)=>execFileSync(exe,args,{cwd,windowsHide:true,stdio:'pipe',maxBuffer:8*1024*1024});
+run(full7z,['x',installer,'-o'+extract,'-y','$PLUGINSDIR/app-64.7z']);
+const payload=join(extract,'$PLUGINSDIR','app-64.7z');await stat(payload);run(archive7z,['x',payload,'-o'+app,'-y']);
+await stat(join(app,'Hornet Remote Suite.exe'));const archive=join(app,'resources','app.asar'),archiveHash=await hash(archive);
+if(JSON.parse(require('@electron/asar').extractFile(archive,'package.json').toString('utf8')).version!==version)throw Error('Published application version does not match package.json.');
+const csc=join(process.env.WINDIR,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),launcher=join(folder,'Hornet Remote Suite Portable.exe');
+run(csc,['/nologo','/target:winexe','/platform:x64','/optimize+','/win32manifest:'+join(root,'build/portable/launcher.manifest'),'/win32icon:'+join(root,'build/icons/icon.ico'),'/reference:System.Windows.Forms.dll','/out:'+launcher,join(root,'build/portable/Launcher.cs')]);
+await mkdir(join(folder,'data'));await writeFile(join(folder,'README.txt'),(await readFile(join(root,'build/portable/README.txt'),'utf8')).replaceAll('{{VERSION}}',version));
+const manifest={version,platform:'windows-x64',format:'portable-zip',sourceInstaller:`https://github.com/codehubcloud/hornet-remote-suite-release/releases/download/v${version}/Hornet-Remote-Suite-${version}-windows-x64.exe`,installerSha256:digestArg.toLowerCase(),appAsarSha256:archiveHash,launcherSha256:await hash(launcher),dataDirectory:'data',applicationFilesModified:false};
+await writeFile(join(folder,'portable-build.json'),JSON.stringify(manifest,null,2)+'\n');
+if((await readdir(join(folder,'data'))).length)throw Error('Portable data directory must be empty before packaging.');
+const zip=join(output,base+'.zip');run(archive7z,['a','-tzip','-mx=7',zip,base],output);
+const digest=await hash(zip);await writeFile(zip+'.sha256',`${digest}  ${base}.zip\n`);
+console.log(JSON.stringify({...manifest,zip,sha256:digest,size:(await stat(zip)).size}));

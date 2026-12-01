@@ -535,6 +535,8 @@ node tools/release-assets.mjs release-assets 0.0.36
 4. 从公开下载链接取得安装包并核对 SHA-256，完成所需的实际安装和启动验收。
 5. 更新公开仓库 README 的最新版本和下载说明，在 `src/VALIDATION.md` 记录构建提交、Actions 链接、验收结果及限制。这两项文档更新没有自动完成，应分别提交。
 
+Windows 便携 ZIP 可作为同版本的补充格式，操作见 [RELEASING.md 的便携版说明](../src/RELEASING.md)。它从已公开且通过摘要核对的 Windows EXE 提取原版程序，另加便携启动器并完成独立验收。仅新增 `*-windows-x64-portable.zip` 及其 `.zip.sha256` 两个不同名附件，不覆盖原有九个附件或公开元数据；此时附件共十一项。原 SHA256SUMS 保持七行，便携 ZIP 使用独立校验文件。标准全平台发布脚本仍要求原来的七安装包集合，不向其收集目录混入便携补充文件。
+
 Windows 校验命令：
 
 ```powershell

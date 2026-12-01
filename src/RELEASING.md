@@ -41,6 +41,19 @@ Windows 安装程序在 `src/release/Hornet-Remote-Suite-<版本>-windows-x64.ex
 
 ## 验收与限制
 
+### Windows 便携版补充附件
+
+Windows x64 便携 ZIP 从同版本已公开、已验收的标准 Windows EXE 中提取程序文件，不重新编译或修改应用运行时。先下载原安装包并对照公开 SHA-256，再执行：
+
+```powershell
+npm.cmd run package:portable -- <原安装包路径> <安装包SHA256> <新的输出目录>
+npm.cmd run test:portable -- <输出的portable.zip路径>
+```
+
+解压后运行根目录 `Hornet Remote Suite Portable.exe`，默认将连接、配置和缓存保存于相邻的 `data` 目录；不注册安装项、创建快捷方式或请求提权。显式的 `HORNET_USER_DATA` 仍可覆盖默认目录。Windows 保存的密码受当前账户保护，换机或换账户后可能需要重输。程序内更新提供标准安装包，便携版使用新 ZIP 更新并保留 `data`。
+
+验收包括 ZIP 解压后实际启动、参数/中文路径、普通用户令牌、配置持久化及整个目录移动后重启、原应用档案摘要不变、安装注册项不变；通过便携启动器运行实际包 SSH/SFTP、原生辅助程序与本地终端回归。发布使用独立的 `*-windows-x64-portable.zip` 和 `.zip.sha256` 新附件，保留原有版本、九个标准附件、SHA256SUMS 及说明 JSON，不覆盖公开文件。补充附件不混入标准全平台发布集合，也不改变更新器选择的标准 EXE。验收记录、来源摘要与独立便携下载链接写入 VALIDATION.md 和下载仓 README。
+
 所有平台在真实打包程序中检查 LF/CRLF 历史数据库升级、SSH/SFTP、剪贴板、分屏标签、断线恢复、凭据、帮助更新、传输校验、退出和高级菜单。Windows 另有安装器运行占用提示及延后安装验证。完整命令和测试边界见详细指南第 5 章。
 
 当前提供 EXE、DMG、AppImage、DEB，不捆绑 VcXsrv；未配置 Windows 商业签名及 Apple 签名/公证。Windows 专用功能不会因跨平台打包自动转换。ASAR 是打包格式，编译后 JavaScript 仍可提取。安装器的暂缓安装不要求重启电脑，已校验下载可在下次软件启动或检查更新时复用。

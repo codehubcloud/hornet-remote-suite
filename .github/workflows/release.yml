@@ -50,6 +50,8 @@ jobs:
         run: node tools/check-release-version.mjs
       - run: npm ci
       - run: npm run check
+      - name: Test invalid HTTP responses and local assets without main-process exceptions
+        run: npm run test:network-response
       - name: Test system icons and drag-and-drop transfers with real SSH/SFTP
         run: npm run test:file-drag
       - name: Test session disconnection and tab-close confirmation
@@ -110,6 +112,12 @@ jobs:
         if: runner.os == 'Linux'
         run: npm rebuild node-pty
       - run: npm run prepare:runtime
+      - name: Test Chromium response validation and system proxy routing
+        if: runner.os != 'Linux'
+        run: npm run test:network-response
+      - name: Test Chromium response validation and local assets on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:network-response
       - name: Test Unix local shell drivers
         if: runner.os != 'Windows'
         run: npx --no-install vitest run tests/unit/credential-encryption.test.ts tests/unit/profile-credentials.test.ts tests/unit/identity-store.test.ts tests/unit/connection-attempt.test.ts tests/unit/local-terminal.test.ts tests/unit/local-directory.test.ts tests/unit/device-terminals.test.ts tests/unit/terminal-groups.test.ts tests/integration/device-terminals.test.ts

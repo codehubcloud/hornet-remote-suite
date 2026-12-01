@@ -1,6 +1,6 @@
 {
   "name": "hornet-remote-suite",
-  "version": "0.0.45",
+  "version": "0.0.46",
   "private": true,
   "description": "Unified remote workstation",
   "main": "dist/main.cjs",
@@ -53,6 +53,9 @@
     "build:release": "node tools/build.mjs --release",
     "package": "npm run prepare:runtime && npm run build:release && electron-builder --config electron-builder.cjs --publish never",
     "package:dir": "npm run prepare:runtime && npm run build:release && electron-builder --config electron-builder.cjs --dir --publish never",
+    "package:portable": "node tools/build-portable.mjs",
+    "test:portable": "node tools/portable-smoke.mjs",
+    "test:network-response": "node tools/network-response-smoke.mjs",
     "test:package": "node tools/package-smoke.mjs",
     "test:release": "node --test tests/release/*.test.mjs",
     "test:installer": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/installer-smoke.ps1",
