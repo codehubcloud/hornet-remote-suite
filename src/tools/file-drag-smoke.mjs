@@ -40,5 +40,5 @@ try{
  // Persistence must survive the process, not just the renderer store.
  app=await electron.launch({args:process.platform==='linux'?['--no-sandbox','.']:['.'],env,timeout:60000});const next=await app.firstWindow();await expect(next.locator('.host .system-icon[data-system=ubuntu]')).toBeVisible({timeout:30000});
  console.log('File drag and system icons passed: real OS-file upload, compact refresh, multi-file upload, download, conflict preservation, verified native export and persisted Ubuntu icon.');
-}catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/file-drag-failure.png'}).catch(()=>{});throw error;}
+}catch(error){console.error('File drag smoke failed:',error);if(app)await (await app.firstWindow()).screenshot({path:'test-results/file-drag-failure.png',timeout:5000}).catch(()=>{});throw error;}
 finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

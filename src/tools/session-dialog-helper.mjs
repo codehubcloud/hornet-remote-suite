@@ -1,17 +1,23 @@
 import { expect } from '@playwright/test';
+import {execFile} from 'node:child_process';
 const sessionPromptPages=new WeakSet();
 export async function presentTestApplication(app){
  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows()){window.webContents.setBackgroundThrottling(false);if(window.isMinimized())window.restore();window.show();window.focus();}});
 }
-// Return from the main-process evaluation before exiting it. If the protocol
-// stops responding, bound teardown and fail instead of hiding an earlier UI
-// timeout behind an indefinitely pending app.exit evaluation.
+// Playwright's close detaches the Node inspector before waiting for exit.
+// Direct app.exit can leave Electron waiting indefinitely for that debugger.
+// Remove the test window's interactive close prompt only during teardown;
+// shutdown-smoke exercises the real production close and cancellation flow.
 export async function closeTestApplication(app){
  const child=app.process();if(child.exitCode!==null||child.signalCode!==null)return;
- let timer;const exited=new Promise(resolve=>child.once('exit',()=>resolve(true)));
- void app.evaluate(({app})=>{setImmediate(()=>app.exit(0));}).catch(()=>{});
- const closed=await Promise.race([exited,new Promise(resolve=>{timer=setTimeout(()=>resolve(false),5000);})]);clearTimeout(timer);
- if(!closed){child.kill();console.error('Test application did not exit within 5 seconds.');process.exitCode=1;}
+ let timer,resolveExit;const onExit=()=>resolveExit(true),exited=new Promise(resolve=>{resolveExit=resolve;child.once('exit',onExit);});
+ const requested=(async()=>{await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.removeAllListeners('close');});await app.close();})().catch(()=>{});
+ const closed=await Promise.race([Promise.all([exited,requested]).then(()=>true),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),15000);})]);clearTimeout(timer);child.off('exit',onExit);
+ if(!closed){
+  console.error('Test application did not close within 15 seconds.');process.exitCode=1;
+  if(process.platform==='win32')await new Promise(resolve=>execFile('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{windowsHide:true,timeout:10000},()=>resolve()));
+  else child.kill('SIGKILL');
+ }
 }
 // Unrelated fixtures accept the normal session-close prompt. A test can install
 // its own dialog listener to exercise cancellation or inspect the actual message.
