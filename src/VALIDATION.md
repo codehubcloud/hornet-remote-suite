@@ -1275,8 +1275,22 @@ SFTP 普通文件及远端哈希回退读取改为最多 16 个 32 KiB 请求的
 
 按用户要求增加独立的 Windows x64 便携 ZIP 构建工具，先核对正式 EXE 的 SHA-256，再从其 app-64.7z 原样提取程序。普通用户 WinExe 启动器采用 asInvoker，默认使用相邻 data 目录，保留显式 HORNET_USER_DATA 覆盖；不运行安装器。0.0.45 私有便携构建通过普通令牌、ZIP 解压、中文/空格路径、Win32 参数解析、配置持久化、正常退出后整体移动及重启保留连接、原程序档案摘要和安装注册项不变。通过便携启动器验证真实 SSH/SFTP、RDP/ConPTY 辅助程序、远端 SHA-256、大文件单次下载及 LF/CRLF 数据库升级。该预览 ZIP 未上传。
 
-用户随后报告已安装版本的主进程 RangeError：Response 状态必须为 200–599。主进程的本地资源与更新请求原来均使用 Electron net.fetch，其异步回调构造非法状态 Response 的异常可能越过调用方的 Promise 错误处理。修复中不添加全局吞异常处理器：本地资源改为 ASAR-aware fs 读取，并明确返回 MIME/200/404/错误状态；更新使用 Chromium net.request，先验证状态及响应头，再构造 Response，错误经正常请求失败路径返回。保留系统代理、重定向、超时、流读取、取消与下载校验，未消费数据缓存有上限。
+用户随后提供本轮测试窗口的主进程 RangeError：Response 状态必须为 200–599，并明确确认弹窗发生于本助手启动的测试窗口中；没有据此认定用户已安装实例发生故障。主进程的本地资源与更新请求原来均使用 Electron net.fetch，其异步回调构造非法状态 Response 的异常可能越过调用方的 Promise 错误处理。修复中不添加全局吞异常处理器：本地资源改为 ASAR-aware fs 读取，并明确返回 MIME/200/404/错误状态；更新使用 Chromium net.request，先验证状态及响应头，再构造 Response，错误经正常请求失败路径返回。保留系统代理、重定向、超时、流读取、取消与下载校验，未消费数据缓存有上限。
 
 新增单元回归覆盖非法 0/1xx/600/700/NaN 状态、无正文状态、非法头、取消、截断、请求 close 早于响应、缓冲限制、UTF-8 本地资源和路径边界。完整 npm run check 通过：81 个文件，351 项通过、2 项按平台跳过，类型、八语及构建通过；4 项发布配置检查通过。真实 Electron 回归通过 HTTP 700 受控失败且主进程仍响应、代理路由、重定向、超时、中文资源及缺失资源 404。实际帮助界面通过模拟状态 0 的失败提示与重试、503 恢复、校验下载、关闭后复用、离线重启和三语界面回归。相关网络回归加入 Windows verify 与全部目标的构建验收。
 
 因修复涉及应用运行时，将版本递增为 0.0.46，保留公开 0.0.45 原样。便携版将从正式 0.0.46 Windows EXE 重新生成并验证后，以独立 ZIP 与 .zip.sha256 补充附件发布；标准七安装包、原 SHA256SUMS 与说明元数据不覆盖。
+
+### 2026-12-01：0.0.46 全平台正式发布
+
+源码 `d3615642372b68eca3a55829e3cd3545873917c1` 的[发布运行 46621174660](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/46621174660) 全部成功：verify、Windows x64、macOS Intel/ARM64、Linux x64/ARM64 五个构建目标以及 publish。完整功能回归保留，新增网络响应回归在各目标运行通过。实际 Windows 包本机也通过资源读取、LF 历史数据库升级、真实 SSH/SFTP、原生 RDP/ConPTY 及帮助/更新失败重试、校验下载、离线重启和三语验收。
+
+[公开 0.0.46](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.46) 已成为最新稳定版。读取公开 latest 和版本附件，下载 SHA256SUMS 与 release-notes.json，确认七个安装包及两个元数据附件均上传完成、非空，七份 GitHub 摘要与校验文件一致；八语说明与源码相同，公开正文符合英文发布格式。0.0.45 原 release/附件 ID、名称、大小与摘要保持不变；旧版更新实现能够识别 0.0.46 为可下载的更新。核对结果保存于 `src/.cache/release-0046/public/verification.json`。
+
+### 2026-12-01：0.0.46 Windows 便携版正式附件
+
+从正式 Windows EXE（SHA-256 `de0aac9494116290847e90e7183de2e80b5e6747e687141e6b64f160c55ff9e8`）原样提取程序，应用 ASAR 摘要为 `6b29531e48eb9917fb026cfd9eed7ceb7f6f5fb3c5d9649394c159cbd4b64a5a`。生成 `Hornet-Remote-Suite-0.0.46-windows-x64-portable.zip`，165795597 字节，SHA-256 `da3c84f472f62272d6189da4a6487853deda221298e55a786b572dc8abd47230`。启动器清单为 asInvoker，原版程序文件没有修改，压缩时 data 为空；完整解压后运行根目录的 `Hornet Remote Suite Portable.exe`。
+
+最终 ZIP 解压到独立测试目录，验证默认相邻 data、普通用户令牌不提权、Win32 参数转义、中文/空格目录、正常退出后整体移动及配置保留，应用档案摘要与安装注册项均不变。通过移动后的便携启动器重新完成 LF/CRLF 旧数据库升级、真实 SSH/SFTP、原生 RDP/ConPTY 辅助程序和传输可靠性验收：远端 SHA-256、上传无需回读、下载只读一次、校验期间界面响应及电源事件恢复。记录保存于 `src/.cache/portable-0046/final-tests.json` 及对应日志。
+
+将 ZIP 与独立 `.zip.sha256` 追加到公开 v0.0.46，未覆盖已有附件。随后从公开地址重新下载 ZIP 和校验文件，摘要与本地产物完全一致；当前共 11 个附件，原九个附件的 ID、名称、大小、摘要及发布正文保持不变，0.0.45 附件也不变。旧版更新客户端在附加便携附件后仍识别 0.0.46 和标准安装器。公开核对保存于 `src/.cache/portable-0046/public/verification.json`。下载仓 README 已提交并推送 `41b322fa61ae5a1db4099df1350d5ac5ffb314f7`，包含便携下载、data 目录、账户密码迁移限制和便携升级方法。
