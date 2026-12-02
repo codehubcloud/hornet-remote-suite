@@ -123,6 +123,7 @@ try{
  await choose('rename','../escape.txt');await expect(conflict.getByRole('alert')).toContainText('请输入有效的文件名');await choose('rename','same.txt');await expect(conflict.getByRole('alert')).toContainText('该名称已存在');await expect(conflict).toBeVisible();await choose('rename','same-custom.txt');await expect.poll(()=>server.files.get('/same-custom.txt')?.toString()).toBe('LOCAL NEW');expect(server.files.get('/same.txt').toString()).toBe('REMOTE OLD');expect(await readFile(join(local,'same.txt'),'utf8')).toBe('LOCAL NEW');
  await expect(tasks.getByRole('table',{name:'文件传输列表'})).toBeVisible();await expect(tasks.getByRole('columnheader',{name:'速度',exact:true})).toBeVisible();await expect(tasks.getByRole('columnheader',{name:'预计剩余时间',exact:true})).toBeVisible();
  await leftRow('same.txt').dragTo(right);await expect(conflict).toBeVisible();await choose('replace');await expect.poll(()=>server.files.get('/same.txt')?.toString()).toBe('LOCAL NEW');
+ expect(server.readBytes.get('/same.txt')??0).toBe(0); // Overwrite must not download the old target before queueing.
  async function download(){await rightRow('download.txt').locator('.file-more-button').click();await page.getByRole('menuitem',{name:'下载',exact:true}).click();await expect(conflict).toBeVisible();}
  await download();await choose('skip');expect(await readFile(join(local,'download.txt'),'utf8')).toBe('LOCAL OLD');
  await download();await choose('replace');await expect.poll(()=>readFile(join(local,'download.txt'),'utf8')).toBe('REMOTE NEW');

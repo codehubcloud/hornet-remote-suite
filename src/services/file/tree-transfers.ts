@@ -10,7 +10,7 @@ import { planSync } from './sync-plan';
 import {mapConcurrent} from '../../packages/core/concurrent';
 
 export interface FileSnapshot {size:number;modified:number;hash?:string}
-export interface TransferContext { expectedTarget?:FileSnapshot;preserveModified?:boolean; localPath:string;localParent:string;remoteParent?:string;expectedSource?:FileSnapshot }
+export interface TransferContext { expectedTarget?:FileSnapshot;captureTargetHash?:boolean;preserveModified?:boolean; localPath:string;localParent:string;remoteParent?:string;expectedSource?:FileSnapshot }
 interface Backend { call<T>(method:string,payload?:unknown,context?:TransferContext):Promise<T> }
 interface Plan { owner:string;request:TreeRequest;preview:TreePreview;trees:FileTree[];fingerprint:string;run?:Promise<TreeResult> }
 const fingerprint=(trees:FileTree[])=>createHash('sha256').update(JSON.stringify(trees.map(t=>({...t,entries:t.entries.map(({hash,...entry})=>entry)})))).digest('hex');

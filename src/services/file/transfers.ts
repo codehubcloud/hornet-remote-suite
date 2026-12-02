@@ -17,7 +17,7 @@ import type { FtpTransfers } from '../ftp/transfers';
 import { hashTransferStream,hashRemoteFile,type HashProgress } from './transfer-hash';
 import {sftpRead} from './sftp-read';
 
-interface Plan { ftpText?:boolean; transport?:'ftp'|'s3';expectedTarget?:TransferContext['expectedTarget'];preserveModified?:boolean;expectedSource?:TransferContext['expectedSource'];remoteParent?:string; localPath:string; localParent:string; remotePath:string; temp:string; profileRevision:number; sourceHash?:string; sourceSize?:number; committing?:boolean }
+interface Plan { ftpText?:boolean; transport?:'ftp'|'s3';expectedTarget?:TransferContext['expectedTarget'];captureTargetHash?:boolean;preserveModified?:boolean;expectedSource?:TransferContext['expectedSource'];remoteParent?:string; localPath:string; localParent:string; remotePath:string; temp:string; profileRevision:number; sourceHash?:string; sourceSize?:number; committing?:boolean }
 export interface TransferTask { snapshot:TaskSnapshot;owner:string;key:string;hash:string;plan:Plan; abort?:AbortController; stop?:'paused'|'cancelled' }
 type Task=TransferTask;
 export class Transfers {
@@ -44,11 +44,11 @@ export class Transfers {
     if(isS3)this.s3!.validate(remotePath,context);
     if(isFtp)this.ftp!.validate(remotePath,context);
     const ftpMode=isFtp?this.ftp!.connections.get(owner,connectionId).mode:undefined,ftpText=isFtp&&(ftpMode==='text'||ftpMode==='auto'&&/\.(txt|csv|tsv|json|xml|html?|css|js|ts|py|sh|ini|conf|cfg|md|log|yaml|yml)$/i.test(remotePath));
-    const hash=createHash('sha256').update(JSON.stringify({ftpText,profileId:c.profile.profileId,direction,localPath,remotePath,expectedSource:context?.expectedSource,expectedTarget:context?.expectedTarget,preserveModified:context?.preserveModified,remoteParent:context?.remoteParent})).digest('hex');
+    const hash=createHash('sha256').update(JSON.stringify({ftpText,profileId:c.profile.profileId,direction,localPath,remotePath,expectedSource:context?.expectedSource,expectedTarget:context?.expectedTarget,captureTargetHash:context?.captureTargetHash,preserveModified:context?.preserveModified,remoteParent:context?.remoteParent})).digest('hex');
     const previous=[...this.tasks.values()].find(t=>t.owner===owner&&t.key===key);
     if(previous){if(previous.hash!==hash)throw new AppError('TASK_STATE_CONFLICT','同一请求标识不能用于不同传输。');return previous.snapshot;}
     const id=randomUUID();
-    const plan:Plan={ftpText,expectedTarget:context?.expectedTarget,preserveModified:context?.preserveModified,expectedSource:context?.expectedSource,remoteParent:context?.remoteParent,localPath,localParent,remotePath,profileRevision:c.profile.revision,temp:direction==='upload'?posix.join(posix.dirname(remotePath),'.hornet-'+id+'.part'):join(dirname(localPath),'.hornet-'+id+'.part')};
+    const plan:Plan={ftpText,expectedTarget:context?.expectedTarget?{...context.expectedTarget}:undefined,captureTargetHash:context?.captureTargetHash,preserveModified:context?.preserveModified,expectedSource:context?.expectedSource,remoteParent:context?.remoteParent,localPath,localParent,remotePath,profileRevision:c.profile.revision,temp:direction==='upload'?posix.join(posix.dirname(remotePath),'.hornet-'+id+'.part'):join(dirname(localPath),'.hornet-'+id+'.part')};
     if(isFtp)plan.transport='ftp';
     if(isS3)plan.transport='s3';
     const task:Task={owner,key,hash,plan,snapshot:{taskId:id,profileId:c.profile.profileId,direction,localPath,remotePath,createdAt:Date.now(),name:direction==='upload'?basename(localPath):posix.basename(remotePath),state:'queued',totalBytes:0,transferredBytes:0,revision:1,updatedAt:Date.now()}};
@@ -116,13 +116,16 @@ export class Transfers {
       const verifyTarget=async()=>{
         if(!p.expectedTarget){try{upload?await stat(sftp,p.remotePath):await lstat(p.localPath);throw new AppError('FILE_CONFLICT','目标文件已存在，请另存。');}catch(e){if(!isMissing(e))throw e;}return undefined;}
         const expected=p.expectedTarget;
-        if(!expected.hash||!/^[a-f0-9]{64}$/.test(expected.hash))throw new AppError('FILE_CONFLICT','覆盖操作缺少目标内容校验，请重新比较。');
+        if((!expected.hash&&!p.captureTargetHash)||(expected.hash&&!/^[a-f0-9]{64}$/.test(expected.hash)))throw new AppError('FILE_CONFLICT','覆盖操作缺少目标内容校验，请重新比较。');
         const current=upload?await stat(sftp,p.remotePath):await lstat(p.localPath);
         const mtime='mtimeMs' in current?current.mtimeMs:current.mtime*1000;
         if(!current.isFile()||current.isSymbolicLink()||current.size!==expected.size||mtime!==expected.modified)throw new AppError('FILE_CONFLICT','预览后目标文件发生变化，已拒绝覆盖。');
         const hash=upload?await remoteHash(p.remotePath,expected.size):await localHash(createReadStream(p.localPath),expected.size);
-        if(hash!==expected.hash)throw new AppError('FILE_CONFLICT','预览后目标文件内容发生变化，已拒绝覆盖。');
+        if(expected.hash&&hash!==expected.hash)throw new AppError('FILE_CONFLICT','预览后目标文件内容发生变化，已拒绝覆盖。');
         const after=upload?await stat(sftp,p.remotePath):await lstat(p.localPath);if(!after.isFile()||after.isSymbolicLink()||after.size!==expected.size||('mtimeMs' in after?after.mtimeMs:after.mtime*1000)!==expected.modified)throw new AppError('FILE_CONFLICT','校验期间目标文件发生变化。');
+        // Capture once, persist before copying, then compare again at commit
+        // and after resume. Never replace the baseline on retry.
+        if(!expected.hash){check();expected.hash=hash;p.captureTargetHash=false;this.persist(t);}
         return current;
       };
       const originalTarget=await verifyTarget();

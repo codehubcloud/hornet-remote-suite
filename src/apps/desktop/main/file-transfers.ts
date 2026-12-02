@@ -65,12 +65,16 @@ export class FileTransfers {
    }throw new AppError('FILE_CONFLICT','无法生成未使用的文件名。');
   }
   if(!c.canReplace)throw new AppError('CAPABILITY_UNAVAILABLE','此目标不支持替换，请保留双方或跳过。');
-  const target=upload?(await this.remote(r,true)).file:await localInfo(p.grant.path,true);
-  if(!target||!same(target,c.target)||!target.hash)throw new AppError('FILE_CONFLICT','目标文件已变化，请重新传输并确认。');
+  // SFTP captures the content baseline inside the cancellable task. Do not read
+  // an entire destination before a task is even visible in the queue.
+  const capture=p.info.transport==='ssh';
+  const target=upload?(await this.remote(r,!capture)).file:await localInfo(p.grant.path,!capture);
+  if(!target||!same(target,c.target)||!capture&&!target.hash)throw new AppError('FILE_CONFLICT','目标文件已变化，请重新传输并确认。');
   return this.start(r,p.grant,p.info,c.source,target);
  }
  private async start(request:TransferRequest,grant:PathGrant,info:TransferInfo,source:TransferFile,target?:TransferFile):Promise<TransferPreparation>{
   const context:TransferContext={localPath:grant.path,localParent:grant.parent,...(info.transport!=='s3'?{expectedSource:{size:source.size,modified:source.modified},...(target?{expectedTarget:{size:target.size,modified:target.modified,hash:target.hash}}:{}),...(info.transport==='ssh'?{remoteParent:posix.dirname(request.remotePath),preserveModified:true}:{})}:{})};
+  if(target&&info.transport==='ssh')context.captureTargetHash=true;
   const task=await this.backend.call<TaskSnapshot>('transfer.start',{...request,idempotencyKey:randomUUID()},context);return {kind:'started',task};
  }
 }
