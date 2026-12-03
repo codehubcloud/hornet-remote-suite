@@ -20,5 +20,5 @@ to be entered again after moving to another account or computer. The updater off
 use a new portable ZIP to update this edition, keeping data after closing the application.
 An explicit HORNET_USER_DATA environment variable overrides the default data folder.
 
-The application files are extracted without modification from the verified public {{VERSION}} Windows installer.
+The application files are extracted without modification from the verified {{VERSION}} Windows installer.
 See portable-build.json for its SHA-256 and the application archive digest.

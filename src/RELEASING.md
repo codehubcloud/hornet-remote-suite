@@ -50,6 +50,8 @@ npm.cmd run package:portable -- <原安装包路径> <安装包SHA256> <新的�
 npm.cmd run test:portable -- <输出的portable.zip路径>
 ```
 
+仅生成本地便携包时，可使用同版本已完成实际包验收的本地安装器，并在构建命令末尾添加 `--local`。仍须校对原 EXE 的 SHA-256 并运行便携验收；清单记录本地安装器文件名及 `sourceKind=local-validated-installer`，不宣称来源已经公开。本地打包不执行上传。正式公开的便携附件仍遵循上述已公开安装器来源与全平台发布要求。
+
 解压后运行根目录 `Hornet Remote Suite Portable.exe`，默认将连接、配置和缓存保存于相邻的 `data` 目录；不注册安装项、创建快捷方式或请求提权。显式的 `HORNET_USER_DATA` 仍可覆盖默认目录。Windows 保存的密码受当前账户保护，换机或换账户后可能需要重输。程序内更新提供标准安装包，便携版使用新 ZIP 更新并保留 `data`。
 
 验收包括 ZIP 解压后实际启动、参数/中文路径、普通用户令牌、配置持久化及整个目录移动后重启、原应用档案摘要不变、安装注册项不变；通过便携启动器运行实际包 SSH/SFTP、原生辅助程序与本地终端回归。发布使用独立的 `*-windows-x64-portable.zip` 和 `.zip.sha256` 新附件，保留原有版本、九个标准附件、SHA256SUMS 及说明 JSON，不覆盖公开文件。补充附件不混入标准全平台发布集合，也不改变更新器选择的标准 EXE。验收记录、来源摘要与独立便携下载链接写入 VALIDATION.md 和下载仓 README。
