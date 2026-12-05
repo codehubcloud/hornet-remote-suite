@@ -41,13 +41,14 @@ try{
  assert.ok(Array.isArray(apps));assert.ok(apps.length>0,'No native file associations returned');
  for(const app of apps){assert.equal(typeof app.id,'string');assert.equal(typeof app.name,'string');assert.ok(app.name.length);}
  {
-  const app=process.platform==='linux'?apps.find(app=>app.id==='hornet-fixture.desktop'):process.platform==='darwin'?apps.find(app=>app.id===macBundle):apps[0];assert.ok(app,'Private association missing: '+JSON.stringify({macBundle,apps}));
+  const app=process.platform==='linux'?apps.find(app=>app.id==='hornet-fixture.desktop'):process.platform==='darwin'?apps.find(app=>app.id===macBundle):apps.find(app=>/FixtureViewer\.exe$/i.test(app.id)||app.name.includes('Fixture'));assert.ok(app,'Private association missing: '+JSON.stringify({macBundle,apps}));
   const started=Date.now();assert.equal(native('open',target,app.id).completed,true);
   if(process.platform==='linux')assert.ok(Date.now()-started<5000,'Opening waited for the editor to exit');
   const deadline=Date.now()+15000;let opened;while(Date.now()<deadline){try{opened=await readFile(marker,'utf8');break;}catch{await new Promise(r=>setTimeout(r,100));}}
   assert.equal(await realpath(opened),await realpath(target));
  }
  console.log('Native associated applications passed: real enumeration, private association launch and intact Unicode file path.');
+ if(process.platform==='win32')await import('./windows-editors-smoke.mjs');
 }finally{
  if(macBundle)run(lsregister,['-u',macBundle]);
  if(registration)for(const name of [registration.extension,registration.progId])run('reg.exe',['delete','HKCU\\Software\\Classes\\'+name,'/f']);

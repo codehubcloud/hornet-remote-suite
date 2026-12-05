@@ -14,6 +14,7 @@ import { terminalAction,terminalFonts,terminalLineHeight,terminalThemes,useTermi
 import { TerminalContextMenu,type TerminalContextAction } from './TerminalContextMenu';
 import { isTerminalClosed,reconnectView,useStore,type View } from './store';
 import { cancelTerminalPaste,needsPasteReview,reviewTerminalPaste,useTerminalPaste } from './terminal-paste';
+import { installNativePaste } from './terminal-native-paste';
 export function TerminalView({view,searchRequested=0}:{view:View;searchRequested?:number}){
  const globalPreferences=useTerminalPreferences(s=>s.value),preferences=useMemo(()=>({...globalPreferences,...view.profile.session?.appearance}),[globalPreferences,view.profile.session?.appearance]),resizeTerminal=useRef<(()=>void)|null>(null);
  const session=useRef(view.profile.session);session.current=view.profile.session;
@@ -48,7 +49,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
   let bellTimer:ReturnType<typeof setTimeout>|undefined;
   const onBell=term.onBell(()=>{if(session.current?.terminal?.bell==='visual'){setBell(true);clearTimeout(bellTimer);bellTimer=setTimeout(()=>setBell(false),180);}});
   const titleChange=term.onTitleChange(title=>useStore.getState().updateTerminal(view.id,{terminalTitle:title.replace(/[\x00-\x1f\x7f]/g,'').slice(0,255)}));
-  term.attachCustomKeyEventHandler(e=>{if(e.ctrlKey&&e.shiftKey&&e.code==='KeyF'){if(e.type==='keydown'){setSearchOpen(true);searchInput.current?.focus();}return false;}const mapping=useTerminalRules.getState().value.keys.find(rule=>rule.enabled&&rule.shortcut===keyChord(e));if(mapping){e.preventDefault();if(e.type==='keydown'&&!ended&&!runner.running)void send(decodeKeyInput(mapping.output)).catch(reportInputFailure);return false;}return true;});
+  term.attachCustomKeyEventHandler(e=>{if(/Win/i.test(navigator.platform)&&e.metaKey&&e.code==='KeyV')return false;if(e.ctrlKey&&e.shiftKey&&e.code==='KeyF'){if(e.type==='keydown'){setSearchOpen(true);searchInput.current?.focus();}return false;}const mapping=useTerminalRules.getState().value.keys.find(rule=>rule.enabled&&rule.shortcut===keyChord(e));if(mapping){e.preventDefault();if(e.type==='keydown'&&!ended&&!runner.running)void send(decodeKeyInput(mapping.output)).catch(reportInputFailure);return false;}return true;});
   let moving=false,movingFrozen=false;
   let inputSeq=view.restored?.inputSeq??0,ended=!!view.connectionAttempt;
   const runner=new ScriptRunner((text,signal)=>send(text,signal));
@@ -138,8 +139,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
    setFontSize(size=>Math.max(8,Math.min(32,size+(event.deltaY<0?1:-1))));
   };
   element.current.addEventListener('wheel',onWheel,{capture:true,passive:false});
-  const onPaste=(event:ClipboardEvent)=>{event.preventDefault();event.stopImmediatePropagation();void paste(event.clipboardData?.getData('text/plain')??'').catch(useStore.getState().fail);};
-  element.current.addEventListener('paste',onPaste,true);
+  const stopNativePaste=installNativePaste(element.current,text=>{void paste(text).catch(useStore.getState().fail);},()=>window.hornet.clipboard.read(),useStore.getState().fail,/Win/i.test(navigator.platform));
   // A background tab can receive the close event before its xterm mounts.
   if(isTerminalClosed(view,useStore.getState()))endTerminal();
   if(!ended){if(view.restored)term.write(view.restored.snapshot,()=>{void window.hornet.terminal.attach(id).then(resize).catch(reportInputFailure);});else void window.hornet.terminal.attach(id).then(resize).catch(reportInputFailure);}
@@ -150,7 +150,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
   window.addEventListener('hornet:move-terminal',move);
   term.focus();
   const el=element.current;
-  return()=>{window.removeEventListener('hornet:move-terminal',move);ended=true;cancelTerminalPaste(id,view.generation);inputAvailable.current=()=>false;clearTimeout(bellTimer);stopHighlights();onBell.dispose();stopState();unregister();window.removeEventListener('hornet:terminal-action',action);resizeTerminal.current=null;unsubscribe();input.dispose();titleChange.dispose();observer.disconnect();el.removeEventListener('wheel',onWheel,true);el.removeEventListener('paste',onPaste,true);search.current=null;terminal.current=null;term.dispose();};
+  return()=>{window.removeEventListener('hornet:move-terminal',move);ended=true;cancelTerminalPaste(id,view.generation);inputAvailable.current=()=>false;clearTimeout(bellTimer);stopHighlights();onBell.dispose();stopState();unregister();window.removeEventListener('hornet:terminal-action',action);resizeTerminal.current=null;unsubscribe();input.dispose();titleChange.dispose();observer.disconnect();el.removeEventListener('wheel',onWheel,true);stopNativePaste();search.current=null;terminal.current=null;term.dispose();};
  },[view.id,view.terminalId,view.generation]);
  useEffect(()=>{
   const attempt=view.connectionAttempt,term=terminal.current;if(!attempt||!term)return;

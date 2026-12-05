@@ -97,6 +97,14 @@ try{
  const nativePaste=text=>second.locator('.xterm-helper-textarea').evaluate((node,text)=>{const data=new DataTransfer();data.setData('text/plain',text);return node.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));},text);
  expect(await nativePaste('native_one\nnative_two')).toBe(false);await expect(pasteText).toHaveValue('native_one\nnative_two');expect(received()).toBe(sent);await pasteText.fill('native_edited\n');await pasteDialog.getByRole('button',{name:'粘贴',exact:true}).click();sent+='native_edited\r';await expect.poll(received).toBe(sent);
  expect(await nativePaste('native_single')).toBe(false);sent+='native_single';await expect.poll(received).toBe(sent);await expect(pasteDialog).toHaveCount(0);
+ // Exercise clipboard-history insertion without touching the user's OS history.
+ const historyPaste=(text,inputType='insertFromPaste',eventType='beforeinput')=>second.locator('.xterm-helper-textarea').evaluate((node,{text,inputType,eventType})=>node.dispatchEvent(new InputEvent(eventType,{bubbles:true,cancelable:true,inputType,data:text})),{text,inputType,eventType});
+ expect(await historyPaste('history_one\nhistory_two')).toBe(false);await expect(pasteText).toHaveValue('history_one\nhistory_two');expect(received()).toBe(sent);await pasteText.fill('history_edited\n');await page.keyboard.press('Control+Enter');sent+='history_edited\r';await expect.poll(received).toBe(sent);
+ expect(await historyPaste('history_fallback','insertFromPaste','input')).toBe(false);sent+='history_fallback';await expect.poll(received).toBe(sent);
+ if(process.platform==='win32'){
+  await second.locator('.xterm-helper-textarea').evaluate(node=>node.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,metaKey:true,key:'v',code:'KeyV'})));
+  expect(await historyPaste('selected_history','insertText')).toBe(false);sent+='selected_history';await expect.poll(received).toBe(sent);
+ }
  await menu('编辑','选择屏幕');await menu('编辑','粘贴选择内容');await expect(pasteText).toHaveValue(/[\r\n]/);await pasteText.fill('selection_edited');await pasteDialog.getByRole('button',{name:'粘贴',exact:true}).click();sent+='selection_edited';await expect.poll(received).toBe(sent);
  server.writeShell(1002,'\x1b[?2004h\r\nPASTE_MODE_ON\r\n');await expect(second).toContainText('PASTE_MODE_ON');await setClipboard('bracket_one\nbracket_two');await second.locator('.xterm-helper-textarea').focus();await page.keyboard.press('Control+Shift+V');await expect(pasteDialog).toBeVisible();await pasteDialog.getByRole('button',{name:'粘贴',exact:true}).click();sent+='\x1b[200~bracket_one\rbracket_two\x1b[201~';await expect.poll(received).toBe(sent);
  server.writeShell(1002,'\x1b[?2004l\r\nPASTE_MODE_OFF\r\n');await expect(second).toContainText('PASTE_MODE_OFF');
