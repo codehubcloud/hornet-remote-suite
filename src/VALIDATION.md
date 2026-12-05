@@ -1332,3 +1332,17 @@ Windows 的“打开方式”对任意扩展名及无扩展名提供记事本；
 完整 npm run check 通过：82 个文件，359 项通过、2 项按平台跳过，类型、八语和构建通过；4 项发布配置检查通过。实际 Electron 剪贴板回归通过历史式 beforeinput/input、多行编辑与取消、精确单次发送、括号粘贴、分屏目标及断线保护；Windows 原生应用枚举、私有关联启动与通用编辑器夹具均通过。八语 0.0.47 说明包含覆盖传输优化及本轮功能，随后以新提交重新进行完整发布验收。
 
 运行 [47477284393](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/47477284393) 的 verify 与 macOS Intel/ARM64、Linux x64/ARM64 四目标全部通过。Windows 原生编辑器夹具在路径字符串断言失败：被启动编辑器实际收到 `C:\Users\runneradmin\...`，而 Node 临时目录使用 `C:\Users\RUNNER~1\...`，为同一文件的长短路径。夹具改为创建后规范化临时根目录，并在等待和最终断言中比较 realpath，同时按规范路径校验清理范围；不移除路径完整性断言，不修改应用运行时。本机原生枚举、私有关联及隔离 Notepad++ 启动回归再次通过。此前流程未执行 publish，重新使用包含夹具修正的新提交执行全部目标。
+
+### 2026-12-05：0.0.47 全平台正式发布
+
+源码 `d04fc75eae4c317d8161f424ae0e796c365c4f73` 的[发布运行 47484117223](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/47484117223) 完整成功：verify、Windows x64、macOS Intel/ARM64、Linux x64/ARM64 五个构建目标及 publish。保留全部验收，Windows 新增编辑器夹具的规范路径修正通过；各平台实际包剪贴板、多行编辑确认、传输覆盖、旧数据库升级、终端、网格/标签、凭据、更新和退出等回归通过。Windows 实际安装器范围选择、升级、占用与延后安装检查通过。本机真实系统查询也识别出记事本、Notepad++，并保留 VS Code 和 Cursor。
+
+[公开 v0.0.47](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.47) 已设为最新稳定版，七个安装包及说明/校验共九个标准附件齐全且非空。下载 SHA256SUMS 与 release-notes.json 后，七个 GitHub 摘要与校验文件一致，八语说明与源码相同，公开正文符合英文格式；0.0.46 的原 11 个附件 ID、名称、大小和摘要保持不变。旧版更新实现确认识别 0.0.47 和可用的标准安装器。结果保存于 `src/.cache/release-0047/public/verification.json`。
+
+### 2026-12-05：0.0.47 正式 Windows 便携附件
+
+从正式 EXE（105601580 字节，SHA-256 `dfadb1ed3f12133be3ccd0bfb1d32ebd61025983e2db008f7da199b7b8b65bd7`）重新提取便携版，来源清单为 public-installer；应用档案 SHA-256 `81d2288b5801f29f554e71f9cab63bd783ca8e465710349ec1f00e43367137dd`，运行文件没有修改。正式 ZIP 为 `src/release/portable-0.0.47-20261205/Hornet-Remote-Suite-0.0.47-windows-x64-portable.zip`，165797050 字节，SHA-256 `8ca9c98e0f169bc401a7af8e594241135fa1d62a5f8e176eb1fdc577692c49d2`。此前 12 月 2 日安装器及 12 月 3 日本地便携 ZIP 保留原样，不包含本轮新增功能；正式交付使用本次公开附件。
+
+正式 ZIP 经独立解压验证默认 data、普通用户令牌/无提权、参数转义、中文路径、正常退出后整体移动与配置保留、应用档案和安装注册项不变。通过便携启动器验证 LF/CRLF 历史数据库升级、SSH/SFTP、原生 RDP/ConPTY、远端哈希与单次下载、覆盖传输界面，以及新增历史式粘贴输入/多行确认/取消/括号粘贴；实际包原生辅助程序对无扩展名文件返回通用记事本。结果和日志保存于 `src/.cache/portable-0047-official/final-tests.json` 及对应文件，保留此前本地预览的验收记录。
+
+将 ZIP 和独立 `.zip.sha256` 追加到 v0.0.47 后，重新从公开地址下载并验证摘要。当前 11 个附件完整，原九个标准附件的 ID、名称、大小、摘要和发布正文保持不变，0.0.46 也保持不变；旧客户端更新选择仍有效。结果保存于 `src/.cache/portable-0047/public/verification.json`。下载仓 README 已推送 `405c380c49e507ddc1320a6ed5c0b0db3e2f1188`，同步三项更新和正式便携链接。
