@@ -50,11 +50,15 @@ try{
  await page.locator('.error-banner button').click();
  await row.dblclick();await expect(editor).toBeVisible();
  expect(await editor.evaluate(el=>el.value.length)).toBe(original.length);
- await editor.press('Control+End');await page.keyboard.insertText(' REMOTE');
+ // Control+End does not move the caret to the end of a textarea on macOS.
+ await editor.evaluate(el=>{el.focus();el.setSelectionRange(el.value.length,el.value.length);});
+ await page.keyboard.insertText(' REMOTE');
+ expect(await editor.evaluate(el=>el.value.endsWith(' REMOTE'))).toBe(true);
  await filesTab.click();await openFileActions();
  await expect(page.locator('.editor textarea')).toHaveCount(1);
  await expect.poll(()=>editor.evaluate(el=>el.value.endsWith(' REMOTE'))).toBe(true);
- await editor.press('Control+s');
+ const saveShortcut=process.platform==='darwin'?'Meta+s':'Control+s';
+ await editor.press(saveShortcut);
  const written=Buffer.concat([original,Buffer.from(' REMOTE')]);
  await expect.poll(()=>server.files.get('/large file.txt')?.equals(written)).toBe(true);
  expect(await tasks()).toBe(0);expect(await app.evaluate(()=>globalThis.__editorCalls.length)).toBe(0);
@@ -84,11 +88,11 @@ try{
   await compact.click({button:'right'});await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();
   expect(await app.evaluate(()=>globalThis.__editorCalls.length)).toBe(1);expect(await tasks()).toBe(before);
   await page.keyboard.press('Escape');await compact.focus();await page.keyboard.press('Shift+F10');await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();await page.keyboard.press('Escape');
-  await compact.dblclick();await editor.fill('one\nthree\n');await editor.press('Control+s');
+  await compact.dblclick();await editor.fill('one\nthree\n');await editor.press(saveShortcut);
   await expect.poll(()=>server.files.get('/compact.txt').toString()).toBe('one\r\nthree\r\n');
   await expect(page.locator('.editor:visible button')).toBeDisabled();
   server.files.set('/compact.txt',Buffer.from('another writer'));
-  await editor.fill('draft');await editor.press('Control+s');
+  await editor.fill('draft');await editor.press(saveShortcut);
   await expect(page.locator('.error-banner')).toContainText('FILE_CONFLICT');
   expect(server.files.get('/compact.txt').toString()).toBe('another writer');await expect(editor).toHaveValue('draft');
   await page.locator('.error-banner button').click();await editor.fill('one\nthree\n');
@@ -101,5 +105,5 @@ try{
  }
  expect(errors).toEqual([]);
  console.log('Remote editing passed: no downloads, 256 KiB Ctrl+S, external saves, cancellation, CRLF and conflict protection.');
-}catch(error){if(page)await page.screenshot({path:'test-results/external-editor-failure.png',timeout:5000}).catch(()=>{});throw error;}
+}catch(error){console.error('Remote editor check failed:',error);if(page)await page.screenshot({path:'test-results/external-editor-failure.png',timeout:5000}).catch(()=>{});throw error;}
 finally{try{if(app)await closeTestApplication(app);}finally{await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}}
