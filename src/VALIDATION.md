@@ -1346,3 +1346,17 @@ Windows 的“打开方式”对任意扩展名及无扩展名提供记事本；
 正式 ZIP 经独立解压验证默认 data、普通用户令牌/无提权、参数转义、中文路径、正常退出后整体移动与配置保留、应用档案和安装注册项不变。通过便携启动器验证 LF/CRLF 历史数据库升级、SSH/SFTP、原生 RDP/ConPTY、远端哈希与单次下载、覆盖传输界面，以及新增历史式粘贴输入/多行确认/取消/括号粘贴；实际包原生辅助程序对无扩展名文件返回通用记事本。结果和日志保存于 `src/.cache/portable-0047-official/final-tests.json` 及对应文件，保留此前本地预览的验收记录。
 
 将 ZIP 和独立 `.zip.sha256` 追加到 v0.0.47 后，重新从公开地址下载并验证摘要。当前 11 个附件完整，原九个标准附件的 ID、名称、大小、摘要和发布正文保持不变，0.0.46 也保持不变；旧客户端更新选择仍有效。结果保存于 `src/.cache/portable-0047/public/verification.json`。下载仓 README 已推送 `405c380c49e507ddc1320a6ed5c0b0db3e2f1188`，同步三项更新和正式便携链接。
+
+### 2026-12-21：0.0.48 全平台正式发布
+
+本机 `npm run check` 通过：83 个测试文件、362 项通过、2 项跳过，类型、翻译与构建通过；4 项发布配置测试通过。[首次运行](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/50744635707) 未执行 publish。修正工作区测试，先验证默认不跟随及配置目录，再显式开启跟随并验证目录切换；远程编辑测试改用明确的光标位置和各平台保存快捷键。两项本机回归通过。
+
+提交 `a824b9de4484c63c03a37204ca0b300f78826705` 的[正式发布运行](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/50747304417) 通过 verify、Windows x64、两种 macOS 和两种 Linux 架构的全部构建与 publish。[公开 v0.0.48](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.48) 为最新稳定版，七个安装包的 GitHub 摘要与公开 SHA256SUMS 一致，英文正文和八语说明已核对。
+
+### 2026-12-21：0.0.48 正式 Windows 便携附件
+
+从公开 EXE（105602818 字节，SHA-256 `d2aa30cfcb50dc1e50b986cbe7cfdf85df1ba8fb5e4b8854ec4267ac839cecc5`）原样提取，应用档案 SHA-256 `39d310edecff49a1d0923af6e639d9a2843531174f502b0b791d97c29bbb651e`。[正式便携 ZIP](https://github.com/codehubcloud/hornet-remote-suite-release/releases/download/v0.0.48/Hornet-Remote-Suite-0.0.48-windows-x64-portable.zip) 为 165800971 字节，SHA-256 `f71a31ebd0fca4ae974dbe0d0cf7b8447aaf294ee1cba8d43bf2d86593dc8c6c`。
+
+解压验证默认 data、中文路径、参数转义、无提权、移动后保留配置、应用档案及安装注册项不变。使用便携启动器通过实际包 SSH/SFTP、原生组件、PowerShell/CMD、跨服务器复制和传输冲突检查；验证 256 KiB 文本编辑不下载、保存回写、外部编辑确认与取消、CRLF 保留和远端冲突保护。
+
+仅追加 ZIP 和独立校验文件，公开附件共 11 个，原九个附件的 ID、名称、大小、摘要及发布正文不变。重新下载 ZIP 及校验文件并核对通过。使用公开元数据验证 0.0.47 更新逻辑仍能识别新版标准安装器。[下载仓 README](https://github.com/codehubcloud/hornet-remote-suite-release/commit/9537c86c90afb059b15c3a5e62d3d15927c214ea) 已更新。
