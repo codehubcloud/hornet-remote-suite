@@ -26,7 +26,7 @@ try{
  const sidebar=page.locator('.terminal-files'),files=sidebar.locator('.local-file-browser:visible');
  await expect(sidebar).toBeVisible();await expect(files.getByRole('button',{name:'选择本地目录',exact:true})).toBeEnabled();
  await expect(files.locator('.filebar strong')).toHaveAttribute('title',await realpath(directory));
- await sidebar.getByRole('checkbox',{name:'跟随终端',exact:true}).uncheck();
+ await expect(sidebar.getByRole('checkbox',{name:'跟随终端',exact:true})).not.toBeChecked();
  await sidebar.locator('.terminal-files-heading').getByRole('button',{name:'隐藏文件栏',exact:true}).click();await expect(sidebar).toBeHidden();
  await terminal.getByRole('button',{name:'显示文件栏',exact:true}).click();await expect(files).toBeVisible();
  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},directory);await files.getByRole('button',{name:'选择本地目录',exact:true}).click();
@@ -59,7 +59,14 @@ try{
    await browser.getByRole('row').filter({hasText:'follow-marker.txt'}).click({button:'right'});await page.getByRole('menuitem',{name:'复制',exact:true}).click();
    await toggle.uncheck();await execute(cd(directory));await execute('echo FOLLOW_OFF_READY');await expect(selected.locator('.xterm-rows')).toContainText('FOLLOW_OFF_READY');await expect.poll(async()=> (await page.evaluate(id=>window.hornet.terminal.cwd(id),terminalId)).path).toBe(await realpath(directory));await expect(browser.locator('.filebar strong')).toHaveAttribute('title',nested);
    await toggle.check();await expect(browser.locator('.filebar strong')).toHaveAttribute('title',await realpath(directory));
-   await browser.locator('.table-scroll').click({button:'right'});await page.getByRole('menuitem',{name:'粘贴',exact:true}).click();await expect(browser.getByRole('row').filter({hasText:'follow-marker.txt'})).toBeVisible();expect(await readFile(join(directory,'follow-marker.txt'),'utf8')).toBe('follow');await rm(join(directory,'follow-marker.txt'));
+   // The center of a populated list can be a folder, which now pastes inside it.
+   const filter=browser.getByLabel('筛选本地文件',{exact:true});
+   await filter.fill('follow-marker.txt');
+   await browser.locator('.table-scroll .empty').click({button:'right'});
+   await page.getByRole('menuitem',{name:'粘贴',exact:true}).click();
+   await expect(browser.getByRole('row').filter({hasText:'follow-marker.txt'})).toBeVisible();
+   expect(await readFile(join(directory,'follow-marker.txt'),'utf8')).toBe('follow');
+   await filter.clear();await rm(join(directory,'follow-marker.txt'));
    console.log('Local directory following passed: '+shell.name);
   }
  }finally{await rm(destination,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

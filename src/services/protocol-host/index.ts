@@ -29,6 +29,7 @@ import { RloginTerminals } from '../terminal/rlogin';
 import { openMosh,moshExecutable } from '../terminal/mosh';
 import { Terminals } from '../terminal/terminals';
 import { Files } from '../file/files';
+import { remoteCopySchema } from '../../packages/contracts/file-transfer';
 import type { TransferContext } from '../file/tree-transfers';
 import { Transfers } from '../file/transfers';
 interface Port { postMessage(data:unknown):void; on(event:'message',listener:(event:{data:Message})=>void):void }
@@ -142,6 +143,7 @@ async function dispatch(m:Message):Promise<unknown>{
     case 'file.chmod':{const v=schemas['file.chmod'].parse(p);return fileService(v.connectionId).chmod(owner,v.connectionId,v.path,v.mode);}
     case 'file.remove':{const v=schemas['file.remove'].parse(p);return fileService(v.connectionId).remove(owner,v.connectionId,v.path);}
     case 'file.save':{const v=schemas['file.save'].parse(p);return fileService(v.connectionId).save(owner,v.connectionId,v.path,v.content,v.expectedHash);}
+    case 'transfer.copy':return transfers.copy(owner,remoteCopySchema.parse(p));
     case 'transfer.start':{const v=schemas['transfer.start'].parse(p);if(!m.context)throw new AppError('IPC005','缺少文件授权。');return transfers.start(owner,v.connectionId,v.direction,m.context.localPath,m.context.localParent,v.remotePath,v.idempotencyKey,m.context);}
     case 'task.list':return transfers.list(owner);
     case 'task.clearHistory':return transfers.clearHistory(owner,schemas['task.clearHistory'].parse(p).taskId);

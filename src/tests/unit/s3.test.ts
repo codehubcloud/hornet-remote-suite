@@ -47,6 +47,14 @@ describe('AWS S3 paths and object operations',()=>{
   await files.save('owner','connection','/app.txt','new',opened.hash);
   const put=send.mock.calls.at(-1)?.[0];expect(put).toBeInstanceOf(PutObjectCommand);expect(put.input.IfMatch).toBe('"old-etag"');
  });
+ it('bounds remote text by bytes and closes oversized S3 response streams',async()=>{
+  const limit=4*1024*1024,body=Readable.from([Buffer.from('oversize')]);
+  const send=vi.fn(async()=>({Body:body,ContentLength:limit+1})),{files}=fixture(send);
+  await expect(files.read('owner','connection','/large.txt')).rejects.toMatchObject({code:'FILE_LIMIT'});
+  expect(body.destroyed).toBe(true);
+  await expect(files.save('owner','connection','/large.txt','界'.repeat(Math.ceil(limit/3)),'old')).rejects.toMatchObject({code:'FILE_LIMIT'});
+  expect(send).toHaveBeenCalledOnce();
+ });
  it('rejects directory synchronization and folder keys as object transfers',()=>{
   const {files}=fixture(vi.fn()),transfers=new S3Transfers({} as S3Connections,vi.fn());
   expect(()=>transfers.validate('/folder/')).toThrow();

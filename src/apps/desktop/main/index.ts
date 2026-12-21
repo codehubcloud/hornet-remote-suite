@@ -18,7 +18,7 @@ import { plainRtf } from './rtf';
 import { join,basename,resolve,sep } from 'node:path';
 import { readFile,writeFile,stat,realpath } from 'node:fs/promises';
 import { z } from 'zod';
-import { envelopeSchema,schemas,profileSchema,profileCredentialSchema,terminalAckSchema,terminalInputSchema,type HornetEvent,type Profile,type TaskSnapshot } from '../../../packages/contracts';
+import { envelopeSchema,schemas,profileSchema,profileCredentialSchema,terminalAckSchema,terminalInputSchema,remoteTextLimit,type HornetEvent,type Profile,type TaskSnapshot } from '../../../packages/contracts';
 import { AppError,safeError } from '../../../packages/core/errors';
 import { TreeTransfers } from '../../../services/file/tree-transfers';
 import { treeRequestSchema } from '../../../packages/contracts/file-tree';
@@ -78,7 +78,9 @@ function authorize(event:IpcMainInvokeEvent|IpcMainEvent){
 function responseError(e:unknown,requestId='local'){return {ok:false,requestId,error:e instanceof z.ZodError?{code:'IPC002',message:'请求参数无效。',retryable:false}:safeError(e)};}
 async function setupIpc(){
   const fileTransfers=new FileTransfers(grants,backend);
-  externalEditor=new ExternalEditor(join(app.getPath('userData'),'external-edits'),backend,grants,taskCache,async()=> 'system',async(editor,file)=>editor==='system'?systemFileMenu(file):fileAssociations.launch(editor,file),owner=>[...workbenches].some(target=>!target.isDestroyed()&&target.webContents.id===owner));
+  const ownerWindow=(owner:number)=>[...workbenches].find(target=>!target.isDestroyed()&&target.webContents.id===owner);
+  externalEditor=new ExternalEditor(join(app.getPath('userData'),'external-edits'),backend,grants,taskCache,async()=> 'system',async(editor,file)=>editor==='system'?systemFileMenu(file):fileAssociations.launch(editor,file),owner=>!!ownerWindow(owner),
+    (owner,id)=>ownerWindow(owner)?.webContents.send('hornet:event',{type:'file.externalChanged',id}));
   fileDrags=new FileDrags(join(app.getPath('temp'),'hornet-remote-suite'),backend,taskCache,sender=>[...workbenches].some(window=>!window.isDestroyed()&&window.webContents.id===sender));
   ipcMain.on('hornet:file-drag',(event,raw:unknown)=>{try{authorize(event);const paths=fileDrags.paths(event.sender.id,z.string().uuid().parse(raw));event.sender.startDrag({file:paths[0],files:paths,icon:nativeImage.createFromPath(join(__dirname,'icon.png'))});}catch(error){if(!event.sender.isDestroyed())event.sender.send('hornet:event',{type:'service.error',message:safeError(error).message});}});
   const treeTransfers=new TreeTransfers(localFiles,grants,backend);
@@ -87,10 +89,13 @@ async function setupIpc(){
     let requestId='';
     try{
       authorize(event);
-      if(Buffer.byteLength(JSON.stringify(raw))>262144)throw new AppError('IPC002','请求过大。');
       const req=envelopeSchema.parse(raw);requestId=req.requestId;
+      // Only the strictly validated editor body may exceed the normal IPC budget.
+      if(req.method!=='file.save'&&Buffer.byteLength(JSON.stringify(raw))>262144)throw new AppError('IPC002','请求过大。');
       if(req.deadlineMs<Date.now())throw new AppError('IPC003','请求已过期。');
-      const parsed=schemas[req.method].parse(req.payload);
+      const edit=req.method==='file.save'?schemas['file.save'].parse(req.payload):undefined;
+      if(edit&&Buffer.byteLength(edit.content)>remoteTextLimit)throw new AppError('FILE_LIMIT','文件内容超过 4 MiB。');
+      const parsed=edit??schemas[req.method].parse(req.payload);
       if(['connection.open','telnet.open','rlogin.open','mosh.open'].includes(req.method)&&parsed&&typeof parsed==='object'&&'profileId' in parsed)challengeWindows.set(String(parsed.profileId),event.sender.id);
       if(req.method==='auth.respond'){
         const p=schemas['auth.respond'].parse(parsed),challenge=challenges.get(p.challengeId);
@@ -100,6 +105,7 @@ async function setupIpc(){
       let context:{localPath:string;localParent:string}|undefined;
       if(req.method==='transfer.start'){const p=schemas['transfer.start'].parse(parsed),g=await grants.get('local-user',p.pathGrantId,p.direction);context={localPath:g.path,localParent:g.parent};}
       const data=await backend.call(req.method,parsed,context,Math.min(120000,Math.max(1,req.deadlineMs-Date.now())));
+      if(edit)emit({type:'file.saved',connectionId:edit.connectionId,path:edit.path});
       if(req.method==='task.list')for(const task of data as TaskSnapshot[])taskCache.set(task.taskId,task);
       if(req.method==='terminal.resize'){const p=schemas['terminal.resize'].parse(parsed);terminalSizes.set(p.terminalId,{cols:p.cols,rows:p.rows});logs.resize('local-user',p.terminalId,p.cols,p.rows);}
       if(req.method==='profile.delete')vault.remove(schemas['profile.delete'].parse(parsed).profileId);
@@ -241,6 +247,7 @@ async function setupIpc(){
         }
         case 'file.associatedApps':{const p=z.object({connectionId:z.string().uuid(),path:z.string().min(1).max(4096)}).strict().parse(m.payload);data=await fileAssociations.list(event.sender.id,p.connectionId+'|'+p.path,p.path);break;}
         case 'file.openExternal':{const p=z.object({connectionId:z.string().uuid(),path:z.string().min(1).max(4096),applicationId:z.string().uuid().optional()}).strict().parse(m.payload);const selected=p.applicationId?fileAssociations.validate(event.sender.id,p.connectionId+'|'+p.path,p.applicationId):undefined;data=await externalEditor.open(event.sender.id,p.connectionId,p.path,selected);break;}
+        case 'file.externalSave':{const p=z.object({id:z.string().uuid()}).strict().parse(m.payload);const saved=await externalEditor.save(event.sender.id,p.id);emit({type:'file.saved',...saved});data=null;break;}
         case 'file.externalUpload':{const p=z.object({id:z.string().uuid()}).strict().parse(m.payload);data=await externalEditor.upload(event.sender.id,p.id);break;}
         case 'file.externalClose':{const p=z.object({id:z.string().uuid()}).strict().parse(m.payload);await externalEditor.close(event.sender.id,p.id);data=null;break;}
         case 'file.choose':{

@@ -7,11 +7,13 @@ import { build } from 'esbuild';
 import {dismissStartupSessions,closeTestApplication} from './session-dialog-helper.mjs';
 await mkdir('test-results',{recursive:true});await build({entryPoints:['tests/fixtures/ssh-server.ts'],outfile:'test-results/file-transfer-ui-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['ssh2']});
 const server=await createRequire(import.meta.url)(resolve('test-results/file-transfer-ui-fixture.cjs')).sshFixture({atomicRename:true,writeDelay:15,remoteHash:'supported',hashDelayMs:150,directoryReadDelayMs:400});
+const peer=await createRequire(import.meta.url)(resolve('test-results/file-transfer-ui-fixture.cjs')).sshFixture({atomicRename:true});
 const data=await mkdtemp(join(tmpdir(),'hornet-transfer-ui-')),local=join(data,'local'),external=join(data,'progress.bin');await mkdir(local);await writeFile(external,Buffer.alloc(8*1024*1024,0x4a));
 for(const [name,content]of [['same.txt','LOCAL NEW'],['download.txt','LOCAL OLD'],['a.txt','LOCAL A'],['b.txt','LOCAL B']])await writeFile(join(local,name),content);
 for(const [name,content]of [['same.txt','REMOTE OLD'],['download.txt','REMOTE NEW'],['a.txt','REMOTE A'],['b.txt','REMOTE B']])server.files.set('/'+name,Buffer.from(content));
 await mkdir(join(local,'bundle'));await writeFile(join(local,'bundle','nested.txt'),'NEW NESTED');server.directories.add('/bundle');server.files.set('/bundle/nested.txt',Buffer.from('OLD NESTED'));
 await writeFile(join(local,'menu-local.txt'),'LOCAL MENU');server.files.set('/menu-remote.txt',Buffer.from('REMOTE MENU'));
+await writeFile(join(local,'clip-up.txt'),'clipboard upload');server.files.set('/clip-down.txt',Buffer.from('clipboard download'));
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;let app;
 let executable=process.env.HORNET_PACKAGED_EXECUTABLE;
 if(!executable&&process.argv.includes('--packaged'))executable=process.platform==='win32'?resolve('release/win-unpacked/Hornet Remote Suite.exe'):process.platform==='darwin'?resolve('release',process.arch==='arm64'?'mac-arm64':'mac','Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite'):resolve('release',process.arch==='arm64'?'linux-arm64-unpacked':'linux-unpacked','hornet-remote-suite');
@@ -96,6 +98,18 @@ try{
  const leftRow=name=>left.getByRole('row').filter({has:page.getByRole('checkbox',{name:'选择本地文件 '+name,exact:true})}),rightRow=name=>right.getByRole('row').filter({has:page.getByRole('checkbox',{name:'选择远端文件 '+name,exact:true})});
  await expect(left.getByLabel('选择本地文件 same.txt',{exact:true})).toBeVisible();
  await expect(rightRow('menu-remote.txt')).toBeVisible();
+ async function fileMenu(target,name){
+  await target.click({button:'right'});
+  await page.getByRole('menu',{name:'文件操作',exact:true}).getByRole('menuitem',{name,exact:true}).click();
+ }
+ await fileMenu(leftRow('clip-up.txt'),'复制');
+ await fileMenu(right.locator('thead'),'粘贴');
+ await expect.poll(()=>server.files.get('/clip-up.txt')?.toString()).toBe('clipboard upload');
+ await expect(rightRow('clip-up.txt')).toBeVisible();
+ await fileMenu(rightRow('clip-down.txt'),'复制');
+ await fileMenu(left.locator('thead'),'粘贴');
+ await expect(leftRow('clip-down.txt')).toBeVisible();
+ expect(await readFile(join(local,'clip-down.txt'),'utf8')).toBe('clipboard download');
  // Context actions target the clicked row, including when another file was selected.
  await left.getByLabel('选择本地文件 same.txt',{exact:true}).check();
  await leftRow('menu-local.txt').click({button:'right'});await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();await page.getByRole('menuitem',{name:'重命名',exact:true}).click();
@@ -148,8 +162,23 @@ try{
  const stopping=await page.evaluate(async()=>{const profile=(await window.hornet.profiles.list())[0],lease=await window.hornet.connection.open(profile.profileId,'files'),grant=await window.hornet.file.choose('upload'),task=await window.hornet.transfer.start(lease.connectionId,'upload',grant.pathGrantId,'/stop-menu.bin',crypto.randomUUID());return {taskId:task.taskId,leaseId:lease.leaseId};});
  await expect.poll(()=>page.evaluate(async id=>(await window.hornet.task.list()).find(task=>task.taskId===id)?.transferredBytes??0,stopping.taskId),{timeout:30000}).toBeGreaterThan(0);
  await tasks.locator('[data-task-id="'+stopping.taskId+'"]').click({button:'right'});await page.getByRole('menuitem',{name:'终止传输',exact:true}).click();await expect.poll(()=>page.evaluate(async id=>(await window.hornet.task.list()).find(task=>task.taskId===id)?.state,stopping.taskId)).toBe('cancelled');expect(server.files.has('/stop-menu.bin')).toBe(false);await page.evaluate(id=>window.hornet.connection.release(id),stopping.leaseId);
+ await right.getByLabel('选择远端文件 clip-down.txt',{exact:true}).check();
+ await right.getByLabel('选择远端文件 clip-up.txt',{exact:true}).check();
+ await fileMenu(rightRow('clip-up.txt'),'复制');
+ await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+peer.port);
+ await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();
+ await page.getByRole('textbox',{name:'名称',exact:true}).fill('Clipboard peer');
+ await page.getByRole('button',{name:'保存并连接',exact:true}).click();
+ await page.getByLabel('认证信息',{exact:true}).fill('test-password');
+ await page.getByRole('button',{name:'继续连接',exact:true}).click();
+ await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();
+ const peerPane=sidebar.locator('.files-compact:visible');
+ await fileMenu(peerPane.getByRole('row').filter({hasText:'tmp'}),'粘贴');
+ await expect.poll(()=>peer.files.get('/tmp/clip-up.txt')?.toString()).toBe('clipboard upload');
+ await expect.poll(()=>peer.files.get('/tmp/clip-down.txt')?.toString()).toBe('clipboard download');
+ await expect(page.locator('.error-banner')).toHaveCount(0);
  await page.reload();await expect(nameHeader).toBeVisible({timeout:30000});
  await expect.poll(()=>columnWidth(nameHeader)).toBeCloseTo(originalWidth+64,0);await expect.poll(()=>columnWidth(endHeader)).toBeCloseTo(endWidth+60,0);
  console.log('Transfer UI passed: column resizing, keyboard, cancellation, restored widths after dock changes/reload, task controls, dates, destination conflicts, directory policies, history and logs.');
 }catch(error){if(app)await (await app.firstWindow()).screenshot({path:'test-results/file-transfer-ui-failure.png'}).catch(()=>{});throw error;}
-finally{if(app)await closeTestApplication(app);await server.close();await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+finally{if(app)await closeTestApplication(app);await Promise.all([server.close(),peer.close()]);await rm(data,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

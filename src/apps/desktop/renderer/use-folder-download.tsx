@@ -4,7 +4,7 @@ import type {TreePreview,TreeRequest,SyncPolicy} from '../../../packages/contrac
 import {TreeTransferDialog} from './TreeTransferDialog';
 export function useFolderDownload(connectionId:string,remotePath:string,fail:(error:unknown)=>void){
  const [preview,setPreview]=useState<TreePreview|null>(null),[busy,setBusy]=useState(false);
- const state=useRef<{request:TreeRequest;plan?:TreePreview}|null>(null),generation=useRef(0),working=useRef(false);
+ const state=useRef<{request:Extract<TreeRequest,{rootId:string}>;plan?:TreePreview}|null>(null),generation=useRef(0),working=useRef(false);
  async function close(){generation.current++;const value=state.current;state.current=null;setPreview(null);if(value){if(value.plan)await window.hornet.treeTransfer.discard(value.plan.planId).catch(()=>{});await window.hornet.localFiles.release(value.request.rootId).catch(()=>{});}}
  useEffect(()=>()=>{generation.current++;const value=state.current;state.current=null;if(value){if(value.plan)void window.hornet.treeTransfer.discard(value.plan.planId).catch(()=>{});void window.hornet.localFiles.release(value.request.rootId).catch(()=>{});}},[connectionId]);
  async function compare(policy?:SyncPolicy){const value=state.current;if(!value)return;const current=generation.current;const next=await window.hornet.treeTransfer.preview({...value.request,...(policy?{policy}:{})});if(current!==generation.current){await window.hornet.treeTransfer.discard(next.planId);return;}if(value.plan)await window.hornet.treeTransfer.discard(value.plan.planId);value.plan=next;setPreview(next);}

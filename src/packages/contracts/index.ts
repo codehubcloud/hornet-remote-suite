@@ -12,6 +12,7 @@ import { sessionOptionsSchema } from './session-options';
 import { printConfigSchema, printQueueSchema, type PrintQueue, xServerOptionsSchema, xdmcpConfigSchema, type PrintConfig, type PrintStatus, type RdpConfig, type X11Status, type XServerOptions, type XServerEngine, type XdmcpConfig, type XdmcpSession, type XdmcpHost } from './native';
 
 const id = z.string().uuid();
+export const remoteTextLimit=4*1024*1024;
 const text = z.string().min(1).max(255).refine(v => !/[\x00-\x1f\x7f]/.test(v), 'Contains control characters');
 export const profileSchema = z.object({
   protocol:z.enum(['ssh','telnet','rlogin','ftp','serial','local','rdp']).optional(),profileId: id, name: text, host: text, port: z.number().int().min(1).max(65535),
@@ -109,7 +110,7 @@ export const schemas = {
   'file.rename': z.object({ connectionId: id, path: remotePath, target: remotePath }).strict(),
   'file.chmod': z.object({ connectionId: id, path: remotePath, mode: z.number().int().min(0).max(511) }).strict(),
   'file.remove': z.object({ connectionId: id, path: remotePath }).strict(),
-  'file.save': z.object({ connectionId: id, path: remotePath, content: z.string().max(131072), expectedHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  'file.save': z.object({ connectionId: id, path: remotePath, content: z.string().max(remoteTextLimit), expectedHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
   'transfer.start': z.object({ connectionId: id, direction: z.enum(['upload','download']), pathGrantId: id, remotePath, idempotencyKey: id }).strict(),
   'task.list': z.object({}).strict(),
   'task.clearHistory': z.object({taskId:id.optional()}).strict(),
@@ -135,10 +136,13 @@ export type Result<T> = { ok: true; requestId: string; data: T }
 export interface Lease { connectionId: string; leaseId: string; generation: number }
 export interface FileEntry { name: string; path: string; kind: 'directory'|'file'|'link'|'other'; size: number; modified: number; mode: number }
 export interface FilePage { path: string; entries: FileEntry[]; truncated: boolean }
+export interface ExternalEdit {id:string;localPath:string;direct:boolean}
 export type TaskState = 'queued'|'running'|'verifying'|'committing'|'pausing'|'paused'|'cancelling'|'cancelled'|'succeeded'|'failed'|'conflict';
-export interface TaskSnapshot { taskId: string; profileId: string; direction: 'upload'|'download'; name: string; state: TaskState; totalBytes: number; transferredBytes: number; localPath?:string;remotePath?:string;createdAt?:number;startedAt?:number;verification?:{bytes:number;totalBytes:number;method:'stream'|'remote'}; revision: number; error?: string; updatedAt: number }
+export interface TaskSnapshot { taskId: string; profileId: string; direction: 'upload'|'download'; name: string; state: TaskState; totalBytes: number; transferredBytes: number; localPath?:string;remoteSource?:string;remotePath?:string;createdAt?:number;startedAt?:number;verification?:{bytes:number;totalBytes:number;method:'stream'|'remote'}; revision: number; error?: string; updatedAt: number }
 export interface Capability { id: string; name: string; state: 'available'|'unavailable'|'requires-setup'|'experimental'; reason: string }
 export type HornetEvent =
+  | { type:'file.externalChanged';id:string }
+  | { type:'file.saved';connectionId:string;path:string }
   | {type:'terminal.binary';terminalId:string;active:boolean}
   | { type:'terminal.log';log:TerminalLog }
   | { type: 'tunnel.state'; tunnel: TunnelSnapshot }
@@ -187,7 +191,7 @@ export interface HornetApi {
   credentialStore:{status():Promise<CredentialStoreStatus>;setup(password:string):Promise<void>;unlock(password:string):Promise<void>};
   terminal: {detach(terminalId:string):Promise<{inputSeq:number;seq:number}>; encoding(terminalId:string,generation:number,encoding?:TerminalEncoding):Promise<TerminalEncoding>;send(terminalId:string,generation:number,seq:number,data:string):Promise<void>; exportText(name:string,text:string):Promise<boolean>;cwd(terminalId:string):Promise<{path:string|null;reason?:string}>; create(connectionId: string, cols: number, rows: number,trackDirectory?:boolean): Promise<{ terminalId: string; generation: number }>; attach(terminalId: string): Promise<void>; write(terminalId: string,generation: number,seq: number,data: string): void; ack(terminalId: string,seq: number): void; resize(terminalId: string,generation: number,cols: number,rows: number): Promise<void>; close(terminalId: string): Promise<void> };
   ftp:{mode(connectionId:string,mode?:'binary'|'text'|'auto'):Promise<'binary'|'text'|'auto'>;command(connectionId:string,command:string):Promise<string>};
-  file: {associatedApps(connectionId:string,path:string):Promise<{id:string;name:string}[]>;openExternal(connectionId:string,path:string,applicationId?:string):Promise<{id:string;localPath:string}|null>;externalUpload(id:string):Promise<{connectionId:string;remotePath:string;pathGrantId:string}>;externalClose(id:string):Promise<void>; chmod(connectionId:string,path:string,mode:number):Promise<void>; list(connectionId: string,path: string): Promise<FilePage>; read(connectionId: string,path: string): Promise<{ content: string; hash: string }>; save(connectionId: string,path: string,content: string,expectedHash: string): Promise<{ hash: string }>; choose(direction: 'upload'|'download',name?: string,allowExisting?:boolean): Promise<{ pathGrantId: string; name: string }|null>; mkdir(connectionId:string,path:string):Promise<void>; rename(connectionId:string,path:string,target:string):Promise<void>; remove(connectionId:string,path:string):Promise<void> };
+  file: {associatedApps(connectionId:string,path:string):Promise<{id:string;name:string}[]>;openExternal(connectionId:string,path:string,applicationId?:string):Promise<ExternalEdit|null>;externalSave(id:string):Promise<void>;externalUpload(id:string):Promise<{connectionId:string;remotePath:string;pathGrantId:string}>;externalClose(id:string):Promise<void>; chmod(connectionId:string,path:string,mode:number):Promise<void>; list(connectionId: string,path: string): Promise<FilePage>; read(connectionId: string,path: string): Promise<{ content: string; hash: string }>; save(connectionId: string,path: string,content: string,expectedHash: string): Promise<{ hash: string }>; choose(direction: 'upload'|'download',name?: string,allowExisting?:boolean): Promise<{ pathGrantId: string; name: string }|null>; mkdir(connectionId:string,path:string):Promise<void>; rename(connectionId:string,path:string,target:string):Promise<void>; remove(connectionId:string,path:string):Promise<void> };
   transfer: { prepare(request:import('./file-transfer').TransferRequest):Promise<import('./file-transfer').TransferPreparation>;checkName(id:string,name:string):Promise<void>;resolve(id:string,action:import('./file-transfer').ConflictAction,name?:string):Promise<import('./file-transfer').TransferPreparation>; start(connectionId: string,direction: 'upload'|'download',pathGrantId: string,remotePath: string,idempotencyKey: string): Promise<TaskSnapshot> };
   task: { list(): Promise<TaskSnapshot[]>; clearHistory(taskId?:string): Promise<string[]>; pause(taskId: string,expectedRevision: number): Promise<void>; cancel(taskId: string,expectedRevision: number): Promise<void>; resume(taskId: string,expectedRevision: number): Promise<void> };
   layout: { load(): Promise<Layout>; save(layout: Layout): Promise<void> };

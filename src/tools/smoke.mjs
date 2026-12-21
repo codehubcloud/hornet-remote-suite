@@ -121,8 +121,12 @@ try{
  await expect(page.getByRole('menuitem',{name:'删除分组',exact:true})).toBeDisabled();
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'新建连接',exact:true}).click();
- await page.getByLabel('名称',{exact:true}).fill('Local integration');
- await page.getByLabel('主机',{exact:true}).fill('127.0.0.1');
+ const profileName=page.getByLabel('名称',{exact:true}),profileHost=page.getByLabel('主机',{exact:true});
+ await profileHost.fill('192.168.1');await expect(profileName).toHaveValue('192.168.1');
+ await profileHost.fill('192.168.1.10');await expect(profileName).toHaveValue('192.168.1.10');
+ await profileName.fill('Custom');await profileHost.fill('192.168.1.11');await expect(profileName).toHaveValue('Custom');
+ await profileName.clear();await profileHost.fill('localhost');await expect(profileName).toHaveValue('localhost');
+ await profileName.fill('Local integration');await profileHost.fill('127.0.0.1');await expect(profileName).toHaveValue('Local integration');
  await page.getByLabel('端口',{exact:true}).fill(String(server.port));
  await page.getByLabel('用户名',{exact:true}).fill('tester');
  await page.getByRole('button',{name:'保存配置',exact:true}).click();
@@ -194,6 +198,8 @@ try{
  await page.getByRole('button',{name:'关闭终端搜索',exact:true}).click();
  await page.locator('.tabs .tab').filter({hasText:'主终端'}).click({button:'right'});
  await page.getByRole('menuitem',{name:'水平分割',exact:true}).click();
+ await expect(sidebar.getByRole('checkbox',{name:'跟随终端',exact:true})).not.toBeChecked();
+ await sidebar.getByRole('button',{name:'跟随终端',exact:true}).click();
  await expect(sidebar.getByRole('button',{name:'跟随终端',exact:true})).toHaveAttribute('aria-pressed','true');
  async function command(pane,text){await pane.locator('.xterm-helper-textarea').focus();await page.keyboard.type(text);await page.keyboard.press('Enter');}
  await command(first,"cd '/tmp/space dir'");

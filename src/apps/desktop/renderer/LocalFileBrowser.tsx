@@ -25,13 +25,13 @@ export function LocalFileBrowser({view,compact=false,followTarget}:{view:View;co
  async function run(fn:()=>Promise<unknown>){if(working.current)return;request.current++;working.current=true;setBusy(true);try{await fn();}catch(error){useStore.getState().fail(error);}finally{working.current=false;if(alive.current)setBusy(false);}}
  async function load(value:string){const directory=current.current;if(!directory)return;const serial=++request.current;const next=await window.hornet.localFiles.list(directory.rootId,value);if(alive.current&&serial===request.current){current.current=next;setDirectory(next);setPath(next.path);setSelected([]);}}
  async function choose(){await run(async()=>{const next=await window.hornet.localFiles.choose();if(!next)return;if(!alive.current){await window.hornet.localFiles.release(next.rootId);return;}request.current++;const previous=current.current;current.current=next;setDirectory(next);setPath(next.path);setSelected([]);if(previous)await releaseRoot(previous.rootId);});}
- async function paste(){const directory=current.current;if(!directory||!clipboard)return;await pasteToLocal(clipboard,directory);await load(directory.path);}
+ async function paste(destination?:string){const directory=current.current;if(!directory||!clipboard)return;await pasteToLocal(clipboard,{rootId:directory.rootId,path:destination??directory.path});await load(directory.path);}
  function mkdir(){setOperation({kind:'mkdir'});setName('');}
  function rename(file:Entry){setOperation({kind:'rename',file});setName(file.name);}
  function remove(file:Entry){const directory=current.current;if(directory&&window.confirm(tr('删除所选本地文件或空目录？')+' '+file.name))void run(async()=>{await window.hornet.localFiles.remove(directory.rootId,file.path);await load(directory.path);});}
  const menu=useLocalFileMenu({directory,busy,selected,select:setSelected,
   open:file=>void run(()=>load(file.path)),rename,remove,mkdir,
-  refresh:()=>{if(directory)void run(()=>load(directory.path));},paste:clipboard?()=>void run(paste):undefined
+  refresh:()=>{if(directory)void run(()=>load(directory.path));},paste:clipboard?path=>void run(()=>paste(path)):undefined
  });
  useEffect(()=>window.hornet.onEvent(event=>{if(event.type==='task.state'&&event.task.state==='succeeded'&&current.current)void load(current.current.path).catch(useStore.getState().fail);}),[]);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current++;if(!compact)useWorkspaceCommands.getState().remove(view.id);if(current.current)void window.hornet.localFiles.release(current.current.rootId).catch(()=>{});for(const rootId of retained.current)void window.hornet.localFiles.release(rootId).catch(()=>{});retained.current.clear();};},[view.id,compact]);

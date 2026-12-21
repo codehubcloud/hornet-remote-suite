@@ -22,20 +22,21 @@ export class S3Transfers {
   const stream=result.Body instanceof Readable?result.Body:Readable.from(result.Body as AsyncIterable<Uint8Array>);
   return hashTransferStream(stream,signal,size,bytes=>progress(bytes,size));
  }
- async run(task:TransferTask,signal:AbortSignal,change:(state:TaskState)=>void){
+ async run(task:TransferTask,signal:AbortSignal,change:(state:TaskState)=>void,notify=()=>this.emit(task.owner,{type:'task.state',task:{...task.snapshot}})){
   const p=task.plan,upload=task.snapshot.direction==='upload',owner=task.owner,remoteKey=s3Key(p.remotePath);this.validate(p.remotePath);
   const check=()=>{if(signal.aborted)throw new AppError('IPC006','Transfer was cancelled or paused.');};
   const lease=await this.connections.acquire(owner,task.snapshot.profileId,signal),c=this.connections.get(owner,lease.connectionId);let localTemp=false,remoteTemp=false;
-  const progress=(bytes:number,total:number)=>{task.snapshot.transferredBytes=Math.min(bytes,total);task.snapshot.verification={bytes,totalBytes:total,method:'stream'};this.emit(owner,{type:'task.state',task:{...task.snapshot}});};
+  const progress=(bytes:number,total:number)=>{task.snapshot.transferredBytes=Math.min(bytes,total);task.snapshot.verification={bytes,totalBytes:total,method:'stream'};notify();};
   const localHash=async(path:string,size:number)=>hashTransferStream(createReadStream(path,{highWaterMark:1024*1024}),signal,size,bytes=>progress(bytes,size));
   const head=async(key:string)=>{try{return await c.client.send(new HeadObjectCommand({Bucket:c.bucket,Key:key}),{abortSignal:signal});}catch(error){if((error as {$metadata?:{httpStatusCode?:number}}).$metadata?.httpStatusCode===404)return undefined;throw error;}};
-  let last=0;const meter=new Transform({transform:(chunk:Buffer,_encoding,done)=>{task.snapshot.transferredBytes+=chunk.length;if(Date.now()-last>100){last=Date.now();this.emit(owner,{type:'task.state',task:{...task.snapshot}});}done(null,chunk);}});
+  let last=0;const meter=new Transform({transform:(chunk:Buffer,_encoding,done)=>{task.snapshot.transferredBytes+=chunk.length;if(Date.now()-last>100){last=Date.now();notify();}done(null,chunk);}});
   try{
    check();
    if(await realpath(dirname(p.localPath))!==p.localParent)throw new AppError('FILE_CONFLICT','Local destination directory changed.');
    let size:number;
    if(upload){const source=await lstat(p.localPath);if(!source.isFile()||source.isSymbolicLink())throw new AppError('FILE_CONFLICT','Transfer source is not a regular file.');size=source.size;}
-   else{const source=await head(remoteKey);if(!source)throw new AppError('FILE_CONFLICT','S3 transfer source does not exist.');size=source.ContentLength??0;}
+   else{const source=await head(remoteKey);if(!source)throw new AppError('FILE_CONFLICT','S3 transfer source does not exist.');size=source.ContentLength??0;
+    if(p.expectedSource&&(p.expectedSource.size!==size||p.expectedSource.modified!==(source.LastModified?.getTime()??0)))throw new AppError('FILE_CONFLICT','S3 transfer source changed.');}
    if(!Number.isSafeInteger(size)||size<0||size>maxSingleCopy)throw new AppError('FILE_LIMIT','S3 single-object transfer limit is 5 GB.');
    task.snapshot.totalBytes=size;task.snapshot.transferredBytes=0;task.snapshot.verification=undefined;
    const sourceHash=upload?await localHash(p.localPath,size):await this.remoteHash(owner,lease.connectionId,remoteKey,size,signal,progress);check();

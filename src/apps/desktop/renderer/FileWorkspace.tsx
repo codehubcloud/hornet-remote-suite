@@ -36,7 +36,12 @@ export function FileWorkspace({view}:{view:View}){
  const remote=useRef<string|null>(null),request=useRef(0),alive=useRef(true),working=useRef(false);
  const localDrop=useFileDrop(!!local&&!busy,value=>value.source==='remote',async value=>{const destination=current.current;if(destination)await run(async()=>{await pasteToLocal(value,destination);await load(destination.path);});},undefined,fail);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current++;if(activePreview.current)void window.hornet.treeTransfer.discard(activePreview.current.planId).catch(()=>{});if(current.current)void window.hornet.localFiles.release(current.current.rootId).catch(()=>{});};},[]);
- useEffect(()=>window.hornet.onEvent(event=>{if(event.type==='task.state'&&event.task.state==='succeeded'&&event.task.profileId===view.profile.profileId){setRemoteRefresh(v=>v+1);const p=current.current;if(p)void load(p.path);}}),[]);
+ useEffect(()=>window.hornet.onEvent(event=>{
+  if(event.type!=='task.state'||event.task.state!=='succeeded')return;
+  if(event.task.profileId===view.profile.profileId)setRemoteRefresh(v=>v+1);
+  const p=current.current;
+  if(p&&event.task.direction==='download')void load(p.path);
+ }),[view.profile.profileId]);
  async function load(value:string){
   const p=current.current;if(!p)return;const serial=++request.current;
   try{const next=await window.hornet.localFiles.list(p.rootId,value);if(alive.current&&serial===request.current){current.current=next;setLocal(next);setPath(next.path);setSelected(old=>next.path===p.path?old.filter(path=>next.entries.some(entry=>entry.path===path)):[]);if(expectedLocal.current?.replaceAll('\\','/')===next.path.replaceAll('\\','/'))expectedLocal.current=null;else if(syncBase.current){const suffix=under(syncBase.current.local,next.path);if(suffix===null)stopSync();else{const destination=syncBase.current.remote.replace(/\/$/,'')+(suffix?'/'+suffix:'');expectedRemote.current=destination;setSyncTarget({terminalId:'file-sync',path:destination||'/'});}}}}catch(e){if(alive.current&&serial===request.current)fail(e);}
@@ -96,7 +101,7 @@ export function FileWorkspace({view}:{view:View}){
   rename:file=>{setLocalOp('rename');setRenamePath(file.path);setName(file.name);},
   remove:file=>{if(local&&window.confirm(tr('删除所选本地文件或空目录？')+' '+file.name))void run(async()=>{await window.hornet.localFiles.remove(local.rootId,file.path);await load(local.path);});},
   mkdir:()=>{setLocalOp('mkdir');setName('');},refresh:()=>{if(local)void load(local.path);},
-  paste:clipboard&&local?()=>void run(async()=>{await pasteToLocal(clipboard,local);await load(local.path);}):undefined,
+  paste:clipboard&&local?path=>void run(async()=>{await pasteToLocal(clipboard,{rootId:local.rootId,path});await load(local.path);}):undefined,
   upload:remotePath?paths=>void upload(paths):undefined
  });
  const entries=local?.entries.filter(e=>e.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))??[];

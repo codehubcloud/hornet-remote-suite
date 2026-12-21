@@ -8,7 +8,7 @@ type Entry=LocalDirectory['entries'][number];
 export function useLocalFileMenu({directory,busy,selected,select,open,rename,remove,mkdir,refresh,paste,upload}:{
  directory:LocalDirectory|null;busy:boolean;selected:string[];select:(paths:string[])=>void;
  open:(file:Entry)=>void;rename:(file:Entry)=>void;remove:(file:Entry)=>void;
- mkdir:()=>void;refresh:()=>void;paste?:()=>void;upload?:(paths:string[])=>void;
+ mkdir:()=>void;refresh:()=>void;paste?:(destination:string)=>void;upload?:(paths:string[])=>void;
 }){
  const [menu,setMenu]=useState<{file?:Entry;paths:string[];x:number;y:number;anchor:HTMLElement}|null>(null);
  const [applications,setApplications]=useState<{id:string;name:string}[]|null>(null),[applicationError,setApplicationError]=useState(false);
@@ -32,7 +32,7 @@ export function useLocalFileMenu({directory,busy,selected,select,open,rename,rem
   {label:'删除',disabled:busy||!ordinary,action:()=>remove(file)}
  );
  items.push(
-  {label:'粘贴',disabled:busy||!paste,action:paste,separator:!!file},
+  {label:'粘贴',disabled:busy||!paste,action:()=>paste?.(file?.kind==='directory'?file.path:directory!.path),separator:!!file},
   {label:'新建目录',disabled:busy,action:mkdir},
   {label:'刷新',disabled:busy,action:refresh}
  );

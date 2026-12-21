@@ -7,6 +7,7 @@ import type { SFTPWrapper,Stats } from 'ssh2';
 import { scanTree,treeName } from './tree';
 import {sftpRead} from './sftp-read';
 import {hashRemoteFile} from './transfer-hash';
+import { checkEditorSize,editorText } from './editor-text';
 export function stat(sftp:SFTPWrapper,path:string):Promise<Stats>{return new Promise((resolve,reject)=>sftp.lstat(path,(e,s)=>e?reject(e):resolve(s)));}
 export function realpath(sftp:SFTPWrapper,path:string):Promise<string>{return new Promise((resolve,reject)=>sftp.realpath(path,(e,p)=>e?reject(e):resolve(p)));}
 export function unlink(sftp:SFTPWrapper,path:string):Promise<void>{return new Promise((resolve,reject)=>sftp.unlink(path,e=>e?reject(e):resolve()));}
@@ -77,19 +78,17 @@ export class Files {
   }
   async read(owner:string,id:string,path:string) {
     const sftp=await this.connections.sftp(owner,id),st=await stat(sftp,path);
-    if(!st.isFile()||st.size>131072)throw new AppError('FILE_LIMIT','编辑器仅支持不超过128KiB的普通UTF-8文本文件。');
+    if(!st.isFile()||st.isSymbolicLink())throw new AppError('FILE_CONFLICT','源必须为普通文件。');
+    checkEditorSize(st.size);
     const chunks:Buffer[]=[];let bytes=0;
     const stream=sftp.createReadStream(path);
-    try {for await(const chunk of stream){bytes+=chunk.length;if(bytes>131072)throw new AppError('FILE_LIMIT','文件已超出编辑上限。');chunks.push(Buffer.from(chunk));}}
+    try {for await(const chunk of stream){bytes+=chunk.length;checkEditorSize(bytes);chunks.push(Buffer.from(chunk));}}
     finally{stream.destroy();}
     const data=Buffer.concat(chunks);
-    if(data.includes(0))throw new AppError('FILE_BINARY','此文件不是文本文件。');
-    const content=data.toString('utf8');
-    if(!Buffer.from(content,'utf8').equals(data))throw new AppError('FILE_ENCODING','文件不是有效UTF-8，无法安全编辑。');
-    return {content,hash:hashBuffer(data)};
+    return {content:editorText(data),hash:hashBuffer(data)};
   }
   async save(owner:string,id:string,path:string,content:string,expectedHash:string){
-    if(Buffer.byteLength(content)>131072)throw new AppError('FILE_LIMIT','文件内容超过128KiB。');
+    checkEditorSize(Buffer.byteLength(content));
     const sftp=await this.connections.sftp(owner,id);
     const original=await this.read(owner,id,path);
     if(original.hash!==expectedHash)throw new AppError('FILE_CONFLICT','远端文件已改变，请重新打开后比较。');

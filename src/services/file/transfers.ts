@@ -1,6 +1,7 @@
 import { randomUUID,createHash } from 'node:crypto';
 import { createReadStream,createWriteStream } from 'node:fs';
-import { lstat,realpath,link,rename as localRename,utimes,chmod,unlink as localUnlink } from 'node:fs/promises';
+import { lstat,realpath,link,rename as localRename,utimes,chmod,unlink as localUnlink,mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname,basename,join,posix } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -9,6 +10,7 @@ import { Connections } from '../ssh/connections';
 import { stat,unlink,rename,realpath as remoteRealpath } from './files';
 import { Storage } from '../../packages/storage/database';
 import type { TaskSnapshot,HornetEvent } from '../../packages/contracts';
+import type { RemoteCopy } from '../../packages/contracts/file-transfer';
 import { AppError,safeError } from '../../packages/core/errors';
 import { clearableTransferStates } from '../../packages/core/transfer-progress';
 
@@ -17,7 +19,8 @@ import type { FtpTransfers } from '../ftp/transfers';
 import { hashTransferStream,hashRemoteFile,type HashProgress } from './transfer-hash';
 import {sftpRead} from './sftp-read';
 
-interface Plan { ftpText?:boolean; transport?:'ftp'|'s3';expectedTarget?:TransferContext['expectedTarget'];captureTargetHash?:boolean;preserveModified?:boolean;expectedSource?:TransferContext['expectedSource'];remoteParent?:string; localPath:string; localParent:string; remotePath:string; temp:string; profileRevision:number; sourceHash?:string; sourceSize?:number; committing?:boolean }
+interface RemoteSource {profileId:string;revision:number;name:string;path:string;transport?:'ftp'|'s3'}
+interface Plan { remoteSource?:RemoteSource;ftpText?:boolean; transport?:'ftp'|'s3';expectedTarget?:TransferContext['expectedTarget'];captureTargetHash?:boolean;preserveModified?:boolean;expectedSource?:TransferContext['expectedSource'];remoteParent?:string; localPath:string; localParent:string; remotePath:string; temp:string; profileRevision:number; sourceHash?:string; sourceSize?:number; committing?:boolean }
 export interface TransferTask { snapshot:TaskSnapshot;owner:string;key:string;hash:string;plan:Plan; abort?:AbortController; stop?:'paused'|'cancelled' }
 type Task=TransferTask;
 export class Transfers {
@@ -38,20 +41,33 @@ export class Transfers {
     if(ids.length)this.emit(owner,{type:'task.removed',taskIds:ids});
     return ids;
   }
-  hasProfile(profileId:string){return [...this.tasks.values()].some(t=>t.snapshot.profileId===profileId&&!['succeeded','cancelled','failed','conflict'].includes(t.snapshot.state));}
-  async start(owner:string,connectionId:string,direction:'upload'|'download',localPath:string,localParent:string,remotePath:string,key:string,context?:TransferContext){
+  hasProfile(profileId:string){return [...this.tasks.values()].some(t=>(t.snapshot.profileId===profileId||t.plan.remoteSource?.profileId===profileId)&&!['succeeded','cancelled','failed','conflict'].includes(t.snapshot.state));}
+  async copy(owner:string,r:RemoteCopy){
+    const transport=this.s3?.connections.has(r.sourceConnectionId)?'s3':this.ftp?.connections.has(r.sourceConnectionId)?'ftp':undefined;
+    const {profile}=(transport==='s3'?this.s3!.connections:transport==='ftp'?this.ftp!.connections:this.connections).get(owner,r.sourceConnectionId);
+    const source:RemoteSource={profileId:profile.profileId,revision:profile.revision,name:profile.name,path:r.sourcePath,transport};
+    const sshTarget=!this.ftp?.connections.has(r.connectionId)&&!this.s3?.connections.has(r.connectionId);
+    return this.start(owner,r.connectionId,'upload','','',r.remotePath,r.idempotencyKey,{
+      localPath:'',localParent:'',expectedSource:r.expectedSource,expectedTarget:r.expectedTarget,
+      ...(sshTarget?{remoteParent:posix.dirname(r.remotePath),preserveModified:true,captureTargetHash:!!r.expectedTarget&&!r.expectedTarget.hash}:{})
+    },source);
+  }
+  async start(owner:string,connectionId:string,direction:'upload'|'download',localPath:string,localParent:string,remotePath:string,key:string,context?:TransferContext,remoteSource?:RemoteSource){
     const isS3=this.s3?.connections.has(connectionId),isFtp=this.ftp?.connections.has(connectionId),c=isS3?this.s3!.connections.get(owner,connectionId):isFtp?this.ftp!.connections.get(owner,connectionId):this.connections.get(owner,connectionId);
-    if(isS3)this.s3!.validate(remotePath,context);
+    if(remoteSource&&remoteSource.profileId===c.profile.profileId&&remoteSource.path===remotePath)throw new AppError('FILE_CONFLICT','不能覆盖源文件。');
+    if(isS3)this.s3!.validate(remotePath,remoteSource?undefined:context);
     if(isFtp)this.ftp!.validate(remotePath,context);
     const ftpMode=isFtp?this.ftp!.connections.get(owner,connectionId).mode:undefined,ftpText=isFtp&&(ftpMode==='text'||ftpMode==='auto'&&/\.(txt|csv|tsv|json|xml|html?|css|js|ts|py|sh|ini|conf|cfg|md|log|yaml|yml)$/i.test(remotePath));
-    const hash=createHash('sha256').update(JSON.stringify({ftpText,profileId:c.profile.profileId,direction,localPath,remotePath,expectedSource:context?.expectedSource,expectedTarget:context?.expectedTarget,captureTargetHash:context?.captureTargetHash,preserveModified:context?.preserveModified,remoteParent:context?.remoteParent})).digest('hex');
+    const hash=createHash('sha256').update(JSON.stringify({remoteSource,ftpText,profileId:c.profile.profileId,direction,localPath,remotePath,expectedSource:context?.expectedSource,expectedTarget:context?.expectedTarget,captureTargetHash:context?.captureTargetHash,preserveModified:context?.preserveModified,remoteParent:context?.remoteParent})).digest('hex');
     const previous=[...this.tasks.values()].find(t=>t.owner===owner&&t.key===key);
     if(previous){if(previous.hash!==hash)throw new AppError('TASK_STATE_CONFLICT','同一请求标识不能用于不同传输。');return previous.snapshot;}
     const id=randomUUID();
     const plan:Plan={ftpText,expectedTarget:context?.expectedTarget?{...context.expectedTarget}:undefined,captureTargetHash:context?.captureTargetHash,preserveModified:context?.preserveModified,expectedSource:context?.expectedSource,remoteParent:context?.remoteParent,localPath,localParent,remotePath,profileRevision:c.profile.revision,temp:direction==='upload'?posix.join(posix.dirname(remotePath),'.hornet-'+id+'.part'):join(dirname(localPath),'.hornet-'+id+'.part')};
     if(isFtp)plan.transport='ftp';
     if(isS3)plan.transport='s3';
-    const task:Task={owner,key,hash,plan,snapshot:{taskId:id,profileId:c.profile.profileId,direction,localPath,remotePath,createdAt:Date.now(),name:direction==='upload'?basename(localPath):posix.basename(remotePath),state:'queued',totalBytes:0,transferredBytes:0,revision:1,updatedAt:Date.now()}};
+    if(remoteSource){plan.remoteSource=remoteSource;plan.ftpText=false;}
+    const paths=remoteSource?{remoteSource:remoteSource.name+':'+remoteSource.path}:{localPath};
+    const task:Task={owner,key,hash,plan,snapshot:{taskId:id,profileId:c.profile.profileId,direction,...paths,remotePath,createdAt:Date.now(),name:direction==='upload'&&!remoteSource?basename(localPath):posix.basename(remotePath),state:'queued',totalBytes:0,transferredBytes:0,revision:1,updatedAt:Date.now()}};
     this.tasks.set(id,task);this.persist(task);this.emit(owner,{type:'task.state',task:task.snapshot});this.pump();return task.snapshot;
   }
   private get(owner:string,id:string,revision:number){const t=this.tasks.get(id);if(!t||t.owner!==owner)throw new AppError('IPC005','无权访问任务。');if(t.snapshot.revision!==revision)throw new AppError('TASK_STATE_CONFLICT','任务状态已改变，请刷新。');return t;}
@@ -59,7 +75,10 @@ export class Transfers {
   cancel(owner:string,id:string,revision:number){const t=this.get(owner,id,revision);if(['succeeded','committing','cancelled'].includes(t.snapshot.state))throw new AppError('TASK_STATE_CONFLICT','任务已完成或正在提交，不能取消。');if(this.running.has(id)){t.stop='cancelled';this.change(t,'cancelling');t.abort?.abort();}else this.change(t,'cancelled');}
   resume(owner:string,id:string,revision:number){const t=this.get(owner,id,revision);if(!['paused','failed'].includes(t.snapshot.state)||t.plan.committing)throw new AppError('TASK_STATE_CONFLICT','此任务不能安全恢复。');t.stop=undefined;this.change(t,'queued');this.pump();}
   private change(t:Task,state:TaskSnapshot['state'],error?:string){t.snapshot={...t.snapshot,state,error,verification:undefined,revision:t.snapshot.revision+1,updatedAt:Date.now()};this.persist(t);this.emit(t.owner,{type:'task.state',task:t.snapshot});}
-  private persist(t:Task){this.store.saveTask(t.snapshot,t.owner,t.key,t.hash,t.plan);}
+  private persist(t:Task){
+    const plan=t.plan.remoteSource?{...t.plan,localPath:'',localParent:''}:t.plan;
+    this.store.saveTask(t.snapshot,t.owner,t.key,t.hash,plan);
+  }
   private destination(t:Task){return t.snapshot.direction==='upload'?'remote:'+t.snapshot.profileId+':'+posix.normalize(t.plan.remotePath):'local:'+(process.platform==='win32'?t.plan.localPath.toLowerCase():t.plan.localPath);}
   private pump(){
     if(this.stopped)return;
@@ -67,52 +86,97 @@ export class Transfers {
       if(this.running.size>=8)break;
       if(t.snapshot.state!=='queued')continue;
       if([...this.running].some(id=>{const running=this.tasks.get(id);return running&&this.destination(running)===this.destination(t);}))continue;
-      const active=[...this.running].filter(id=>this.tasks.get(id)?.snapshot.profileId===t.snapshot.profileId).length;
-      if(active>=(t.plan.transport?2:4))continue;
+      const active=(profileId:string)=>[...this.running].filter(id=>{const task=this.tasks.get(id);return task?.snapshot.profileId===profileId||task?.plan.remoteSource?.profileId===profileId;}).length;
+      if(active(t.snapshot.profileId)>=(t.plan.transport?2:4))continue;
+      const source=t.plan.remoteSource;
+      if(source&&active(source.profileId)>=(source.transport?2:4))continue;
       this.running.add(t.snapshot.taskId);
       void this.run(t).finally(()=>{this.running.delete(t.snapshot.taskId);this.pump();});
     }
   }
   private async run(t:Task){
-    let lease:Awaited<ReturnType<Connections['acquire']>>|undefined;
     const abort=new AbortController();t.abort=abort;const signal=abort.signal;const p=t.plan;
-    const check=()=>{if(signal.aborted)throw new AppError('IPC006','任务已停止。');};
+    let staging:string|undefined;
     try{
       t.snapshot.startedAt??=Date.now();this.change(t,'running');
-      if(await realpath(dirname(p.localPath))!==p.localParent)throw new AppError('FILE_CONFLICT','本地目录身份已改变。');
-      if(this.store.profile(t.snapshot.profileId).revision!==p.profileRevision)throw new AppError('FILE_CONFLICT','连接配置已改变，不能继续旧任务。');
+      const source=p.remoteSource;
+      if(this.store.profile(t.snapshot.profileId).revision!==p.profileRevision||source&&this.store.profile(source.profileId).revision!==source.revision)throw new AppError('FILE_CONFLICT','连接配置已改变，不能继续旧任务。');
+      // SFTP can stream between sessions. FTP and S3 require a seekable file
+      // for their existing verified upload implementations. Never expose a
+      // staging path to the renderer or treat the first leg as a finished task.
+      if(source&&(p.transport||source.transport)){
+        staging=await mkdtemp(join(tmpdir(),'hornet-relay-'));
+        p.localParent=await realpath(staging);p.localPath=join(p.localParent,'content');
+        const download:Task={...t,snapshot:{...t.snapshot,profileId:source.profileId,direction:'download',transferredBytes:0},
+          plan:{profileRevision:source.revision,transport:source.transport,remotePath:source.path,localParent:p.localParent,localPath:p.localPath,
+            temp:join(p.localParent,'download.part'),expectedSource:p.expectedSource,sourceHash:p.sourceHash,
+            remoteParent:source.transport?undefined:posix.dirname(source.path)}};
+        await this.execute(download,signal,t);
+        p.sourceHash=download.plan.sourceHash;
+        t.snapshot.transferredBytes=0;this.change(t,'running');
+      }
+      await this.execute(t,signal);
+    }catch(e){
+      const error=safeError(e);
+      this.change(t,t.stop??(error.code==='FILE_CONFLICT'||p.committing?'conflict':'failed'),t.stop?undefined:p.committing?'提交结果未知，请手动核对目标。':error.message);
+    }finally{
+      t.abort=undefined;
+      if(staging){p.localPath='';p.localParent='';await rm(staging,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}
+    }
+  }
+  private async execute(t:Task,signal:AbortSignal,stagingFor?:Task){
+    let lease:Awaited<ReturnType<Connections['acquire']>>|undefined,sourceLease:typeof lease;
+    const p=t.plan,source=p.remoteSource&&!p.localPath?p.remoteSource:undefined;
+    const check=()=>{if(signal.aborted)throw new AppError('IPC006','任务已停止。');};
+    const change=(state:TaskSnapshot['state'])=>{if(!stagingFor)this.change(t,state);};
+    const persist=()=>{if(!stagingFor)this.persist(t);};
+    const notify=()=>{
+      const task=stagingFor?{...stagingFor.snapshot,verification:t.snapshot.verification??{bytes:t.snapshot.transferredBytes,totalBytes:t.snapshot.totalBytes,method:'stream' as const}}:{...t.snapshot};
+      this.emit(t.owner,{type:'task.state',task});
+    };
+    try{
+      check();
+      if(!source&&await realpath(dirname(p.localPath))!==p.localParent)throw new AppError('FILE_CONFLICT','本地目录身份已改变。');
       if(p.transport==='ftp'){
         if(!this.ftp)throw new AppError('CAPABILITY_UNAVAILABLE','FTP 传输服务不可用。');
-        await this.ftp.run(t,signal,state=>this.change(t,state),()=>this.persist(t));return;
+        await this.ftp.run(t,signal,change,persist,notify);return;
       }
       if(p.transport==='s3'){
         if(!this.s3)throw new AppError('CAPABILITY_UNAVAILABLE','AWS S3 transfer service is unavailable.');
-        await this.s3.run(t,signal,state=>this.change(t,state));return;
+        await this.s3.run(t,signal,change,notify);return;
       }
       lease=await this.connections.acquire(t.owner,t.snapshot.profileId);check();
       const sftp=await this.connections.sftp(t.owner,lease.connectionId),upload=t.snapshot.direction==='upload';
       if(p.remoteParent&&await remoteRealpath(sftp,posix.dirname(p.remotePath))!==p.remoteParent)throw new AppError('FILE_CONFLICT','远端父目录已改变。');
-      const sourceStat=upload?await lstat(p.localPath):await stat(sftp,p.remotePath);
+      if(source){sourceLease=await this.connections.acquire(t.owner,source.profileId);check();}
+      const input=sourceLease?await this.connections.sftp(t.owner,sourceLease.connectionId):sftp;
+      const sourcePath=source?.path??p.remotePath,localSource=upload&&!source;
+      const checkParent=async()=>source?await remoteRealpath(input,posix.dirname(sourcePath))===posix.dirname(sourcePath):await realpath(dirname(p.localPath))===p.localParent;
+      if(source&&!await checkParent())throw new AppError('FILE_CONFLICT','远端父目录已改变。');
+      const sourceInfo=()=>localSource?lstat(p.localPath):stat(input,sourcePath);
+      const sourceStat=await sourceInfo();
       if(!sourceStat.isFile()||sourceStat.isSymbolicLink())throw new AppError('FILE_CONFLICT','源必须为普通文件。');
-      const modified='mtimeMs' in sourceStat?sourceStat.mtimeMs:sourceStat.mtime*1000;
+      const timestamp='mtimeMs' in sourceStat?sourceStat.mtimeMs:sourceStat.mtime*1000;
+      const modified=localSource&&p.remoteSource?p.expectedSource!.modified:timestamp;
       if(p.expectedSource&&(p.expectedSource.size!==sourceStat.size||p.expectedSource.modified!==modified))throw new AppError('FILE_CONFLICT','预览后源文件发生变化，请重新比较。');
       const size=sourceStat.size;if(!Number.isSafeInteger(size))throw new AppError('FILE_LIMIT','文件大小超出当前实现范围。');
       t.snapshot.totalBytes=size;
       let lastHashProgress=0;
-      const progress:HashProgress=(bytes,totalBytes,method)=>{t.snapshot.verification={bytes,totalBytes,method};if(bytes===0||bytes===totalBytes||Date.now()-lastHashProgress>=150){lastHashProgress=Date.now();this.emit(t.owner,{type:'task.state',task:{...t.snapshot}});}};
+      const progress:HashProgress=(bytes,totalBytes,method)=>{t.snapshot.verification={bytes,totalBytes,method};if(bytes===0||bytes===totalBytes||Date.now()-lastHashProgress>=150){lastHashProgress=Date.now();notify();}};
       const localHash=(stream:Readable,total=size)=>hashTransferStream(stream,signal,total,progress);
-      const remoteHash=async(path:string,total=size)=>{
+      const remoteHash=async(path:string,total=size,channel=sftp,connectionId=lease!.connectionId)=>{
         let canonical=path;
         if(!posix.isAbsolute(path)){
-          try{canonical=await remoteRealpath(sftp,path);}catch{return localHash(sftpRead(sftp,path,{size:total,signal}),total);}
+          try{canonical=await remoteRealpath(channel,path);}catch{return localHash(sftpRead(channel,path,{size:total,signal}),total);}
         }
         check();
-        return hashRemoteFile(this.connections.get(t.owner,lease!.connectionId).client,canonical,total,signal,()=>sftpRead(sftp,path,{size:total,signal}),progress);
+        return hashRemoteFile(this.connections.get(t.owner,connectionId).client,canonical,total,signal,()=>sftpRead(channel,path,{size:total,signal}),progress);
       };
-      const readSource=(start=0,end?:number):Readable=>upload?createReadStream(p.localPath,{start,end,highWaterMark:1024*1024}):sftpRead(sftp,p.remotePath,{size,start,end,signal});
-      const sourceHash=upload?await localHash(readSource()):await remoteHash(p.remotePath);check();
+      const readSource=(start=0,end?:number):Readable=>localSource?createReadStream(p.localPath,{start,end,highWaterMark:1024*1024}):sftpRead(input,sourcePath,{size,start,end,signal});
+      const hashSource=()=>localSource?localHash(readSource()):remoteHash(sourcePath,size,input,sourceLease?.connectionId);
+      const sourceHash=await hashSource();check();
       if((p.expectedSource?.hash&&p.expectedSource.hash!==sourceHash)||(p.sourceHash&&p.sourceHash!==sourceHash))throw new AppError('FILE_CONFLICT','源文件已改变，拒绝续传。');
-      p.sourceHash=sourceHash;p.sourceSize=size;t.snapshot.totalBytes=size;this.persist(t);
+      p.sourceHash=sourceHash;p.sourceSize=size;t.snapshot.totalBytes=size;persist();
       const verifyTarget=async()=>{
         if(!p.expectedTarget){try{upload?await stat(sftp,p.remotePath):await lstat(p.localPath);throw new AppError('FILE_CONFLICT','目标文件已存在，请另存。');}catch(e){if(!isMissing(e))throw e;}return undefined;}
         const expected=p.expectedTarget;
@@ -125,7 +189,7 @@ export class Transfers {
         const after=upload?await stat(sftp,p.remotePath):await lstat(p.localPath);if(!after.isFile()||after.isSymbolicLink()||after.size!==expected.size||('mtimeMs' in after?after.mtimeMs:after.mtime*1000)!==expected.modified)throw new AppError('FILE_CONFLICT','校验期间目标文件发生变化。');
         // Capture once, persist before copying, then compare again at commit
         // and after resume. Never replace the baseline on retry.
-        if(!expected.hash){check();expected.hash=hash;p.captureTargetHash=false;this.persist(t);}
+        if(!expected.hash){check();expected.hash=hash;p.captureTargetHash=false;persist();}
         return current;
       };
       const originalTarget=await verifyTarget();
@@ -140,33 +204,30 @@ export class Transfers {
       t.snapshot.verification=undefined;t.snapshot.transferredBytes=offset;check();
       if(offset<size||(!tempExists&&size===0)){
         let last=0;
-        const meter=new Transform({transform:(chunk:Buffer,_encoding,callback)=>{t.snapshot.transferredBytes+=chunk.length;if(Date.now()-last>100){last=Date.now();this.emit(t.owner,{type:'task.state',task:{...t.snapshot}});}callback(null,chunk);}});
+        const meter=new Transform({transform:(chunk:Buffer,_encoding,callback)=>{t.snapshot.transferredBytes+=chunk.length;if(Date.now()-last>100){last=Date.now();notify();}callback(null,chunk);}});
         const destination=upload?sftp.createWriteStream(p.temp,{flags:tempExists?'r+':'wx',start:offset,mode:0o600}):createWriteStream(p.temp,{flags:tempExists?'r+':'wx',start:offset,mode:0o600});
         await pipeline(readSource(offset),meter,destination,{signal});
       }
-      check();this.change(t,'verifying');
+      check();change('verifying');
       const targetHash=upload?await remoteHash(p.temp):await localHash(createReadStream(p.temp));
       if(targetHash!==sourceHash)throw new AppError('FILE_CONFLICT','传输内容校验不一致。');
-      if((upload?await localHash(readSource()):await remoteHash(p.remotePath))!==sourceHash)throw new AppError('FILE_CONFLICT','传输期间源文件改变。');
-      const afterSource=upload?await lstat(p.localPath):await stat(sftp,p.remotePath);
-      if(!afterSource.isFile()||afterSource.isSymbolicLink()||afterSource.size!==size||('mtimeMs' in afterSource?afterSource.mtimeMs:afterSource.mtime*1000)!==modified)throw new AppError('FILE_CONFLICT','传输期间源文件改变。');
+      if(await hashSource()!==sourceHash)throw new AppError('FILE_CONFLICT','传输期间源文件改变。');
+      const afterSource=await sourceInfo();
+      if(!afterSource.isFile()||afterSource.isSymbolicLink()||afterSource.size!==size||('mtimeMs' in afterSource?afterSource.mtimeMs:afterSource.mtime*1000)!==timestamp)throw new AppError('FILE_CONFLICT','传输期间源文件改变。');
       if(p.preserveModified){
         if(upload)await new Promise<void>((resolve,reject)=>sftp.setstat(p.temp,{mtime:Math.floor(modified/1000),atime:Math.floor(modified/1000),...(originalTarget?{mode:originalTarget.mode&0o777}:{})},e=>e?reject(e):resolve()));
         else{await utimes(p.temp,modified/1000,modified/1000);if(originalTarget)await chmod(p.temp,originalTarget.mode&0o777);}
       }
-      if(await realpath(dirname(p.localPath))!==p.localParent||p.remoteParent&&await remoteRealpath(sftp,posix.dirname(p.remotePath))!==p.remoteParent)throw new AppError('FILE_CONFLICT','提交前父目录发生变化。');
-      await verifyTarget();check();p.committing=true;this.change(t,'committing');
+      if(!await checkParent()||p.remoteParent&&await remoteRealpath(sftp,posix.dirname(p.remotePath))!==p.remoteParent)throw new AppError('FILE_CONFLICT','提交前父目录发生变化。');
+      await verifyTarget();check();p.committing=true;change('committing');
       if(upload&&p.expectedTarget){
         try{await new Promise<void>((resolve,reject)=>{try{sftp.ext_openssh_rename(p.temp,p.remotePath,e=>e?reject((e as Error&{code?:number}).code===8?new AppError('CAPABILITY_UNAVAILABLE','服务端不支持原子覆盖，原文件保持不变。'):e):resolve());}catch{reject(new AppError('CAPABILITY_UNAVAILABLE','服务端不支持原子覆盖，原文件保持不变。'));}});}catch(e){if(e instanceof AppError&&e.code==='CAPABILITY_UNAVAILABLE')p.committing=false;throw e;}
       }else if(upload)await rename(sftp,p.temp,p.remotePath);
       else if(p.expectedTarget)await localRename(p.temp,p.localPath);
       else{await link(p.temp,p.localPath);await localUnlink(p.temp);}
-      p.committing=false;t.snapshot.transferredBytes=size;this.change(t,'succeeded');
-    }catch(e){
-      const error=safeError(e);
-      this.change(t,t.stop??(error.code==='FILE_CONFLICT'||p.committing?'conflict':'failed'),t.stop?undefined:p.committing?'提交结果未知，请手动核对目标。':error.message);
+      p.committing=false;t.snapshot.transferredBytes=size;change('succeeded');
     }finally{
-      t.abort=undefined;
+      if(sourceLease)this.connections.release(t.owner,sourceLease.leaseId);
       if(lease)this.connections.release(t.owner,lease.leaseId);
     }
   }
