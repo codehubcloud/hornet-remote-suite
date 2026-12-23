@@ -95,7 +95,22 @@ try{
  await page.locator('[data-tab-view-id]').first().locator('button').first().click();await expect(details).toContainText('Feature fixture');await first.locator('.xterm-helper-textarea').focus();await page.keyboard.press('Backspace');await page.keyboard.press('Enter');await expect.poll(()=>server.shellInputs.find(([pid])=>pid===1001)?.[1]).toBe('cd /tmp\r\n\x08\r\n');
  await page.screenshot({path:'test-results/xshell-workspace.png'});
  const before=await first.getAttribute('data-terminal-id');server.blackhole();await expect.poll(()=>first.getAttribute('data-terminal-id'),{timeout:40000,intervals:[500]}).not.toBe(before);await expect(first).toContainText('fixture ready');expect(server.shellCount).toBe(3);expect(server.shellInputs.some(([pid])=>pid===1003)).toBe(false);
+ // The full file tab tracks its source shell independently of the opt-in sidebar.
+ await follow.uncheck();
+ const shellTab=page.getByRole('button',{name:'>_ Feature fixture · 终端',exact:true});
+ const fileTab=page.getByRole('button',{name:'▰ Feature fixture · 文件',exact:true});
+ const files=page.locator('.remote-file-pane'),filePath=files.getByLabel('远端路径',{exact:true});
+ await first.getByRole('button',{name:'打开文件',exact:true}).click();
+ await expect(filePath).toHaveValue('/'); // The configured directory is /tmp.
+ await shellTab.click();
+ await first.locator('.xterm-helper-textarea').focus();await page.keyboard.type("cd '/tmp/space dir'");await page.keyboard.press('Enter');
+ await expect.poll(()=>server.shellPaths).toContain('/tmp/space dir');
+ await fileTab.click();await expect(filePath).toHaveValue('/tmp/space dir');
+ await shellTab.click();
  await menu('文件','断开');await expect(first.locator('.terminal-disconnected')).toBeVisible();const count=server.shellCount;await page.waitForTimeout(6500);expect(server.shellCount).toBe(count);
+ await shellTab.locator('..').getByRole('button',{name:'关闭 Feature fixture',exact:true}).click();
+ await fileTab.click();await expect(filePath).toHaveValue('/tmp/space dir');
+ await files.getByRole('button',{name:'↑ 上级',exact:true}).click();await expect(filePath).toHaveValue('/tmp');
  await page.locator('.tabs').getByRole('button',{name:'关闭 Feature fixture',exact:true}).click();await page.locator('.tabs').getByRole('button',{name:'关闭 Second fixture',exact:true}).click();
  await page.reload();await page.locator('.app-shell').waitFor();expect(await page.locator('[data-toolbar-section]').evaluateAll(nodes=>nodes.map(n=>n.dataset.toolbarSection))).toEqual(['address','standard','links']);
  expect((await page.evaluate(()=>window.hornet.profiles.list())).find(p=>p.name==='Feature fixture').description).toBe('生产环境\nLinux 运维主机');

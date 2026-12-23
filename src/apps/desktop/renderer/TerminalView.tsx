@@ -7,7 +7,7 @@ import { ScriptRunner,registerScriptRunner } from './script-runner';
 import { t as tr } from './i18n';
 import { useBroadcast } from './broadcast';
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
-import { Terminal } from '@xterm/xterm';
+import { Terminal,type IMarker } from '@xterm/xterm';
 import { SearchAddon } from '@xterm/addon-search';
 import { FitAddon } from '@xterm/addon-fit';
 import { terminalAction,terminalFonts,terminalLineHeight,terminalThemes,useTerminalPreferences,type TerminalAction } from './terminal-preferences';
@@ -30,14 +30,52 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
  const [menu,setMenu]=useState<{x:number;y:number;selection:string}|null>(null);
  const closeMenu=useCallback((focus:boolean)=>{setMenu(null);if(focus&&useStore.getState().active===view.id)terminal.current?.focus();},[view.id]);
  const openMenu=(x:number,y:number,selection=terminal.current?.getSelection()??'')=>{useStore.getState().setActive(view.id);useStore.getState().setTerminalMenu(null);setMenu({x,y,selection});};
- const choose=(kind:TerminalContextAction)=>{const selection=menu?.selection;closeMenu(true);if(kind==='search')setSearchOpen(true);else terminalAction({viewId:view.id,terminalId:view.terminalId,kind,...(kind==='copy'?{text:selection}:{})});};
- const [searchOpen,setSearchOpen]=useState(false);
- useEffect(()=>{if(searchRequested)setSearchOpen(true);},[searchRequested]);
- useEffect(()=>{if(searchOpen)searchInput.current?.focus();},[searchOpen,searchRequested]);
- const closeSearch=()=>{setSearchOpen(false);terminal.current?.clearSelection();terminal.current?.focus();};
+ const [searchOpen,setSearchOpen]=useState(false),[searchBelow,setSearchBelow]=useState(false);
+ const searchOrigin=useRef<IMarker|'bottom'|null>(null);
+ const openSearch=useCallback(()=>{
+  const term=terminal.current;
+  if(term&&searchOrigin.current===null){
+   const buffer=term.buffer.active;
+   // A marker follows the original line even as new output trims older history.
+   searchOrigin.current=buffer.viewportY===buffer.baseY?'bottom':term.registerMarker(buffer.viewportY-buffer.baseY-buffer.cursorY);
+  }
+  setSearchOpen(true);
+  searchInput.current?.focus();
+  searchInput.current?.select();
+ },[]);
+ const choose=(kind:TerminalContextAction)=>{const selection=menu?.selection;closeMenu(true);if(kind==='search')openSearch();else terminalAction({viewId:view.id,terminalId:view.terminalId,kind,...(kind==='copy'?{text:selection}:{})});};
+ useEffect(()=>{if(searchRequested)openSearch();},[searchRequested,openSearch]);
+ const closeSearch=()=>{
+  const term=terminal.current,origin=searchOrigin.current;
+  searchOrigin.current=null;
+  setSearchOpen(false);setSearchBelow(false);
+  term?.clearSelection();
+  if(origin==='bottom')term?.scrollToBottom();
+  else if(origin){
+   if(term?.buffer.active.type==='normal')term.scrollToLine(origin.isDisposed?0:origin.line);
+   origin.dispose();
+  }
+  term?.focus();
+ };
  const [query,setQuery]=useState(''),[result,setResult]=useState('');
- const find=(previous=false)=>{if(!query){terminal.current?.clearSelection();setResult('');return;}const found=previous?search.current?.findPrevious(query):search.current?.findNext(query);setResult(found?tr("已定位匹配"):tr("未找到匹配"));};
- useEffect(()=>{const handler=(event:Event)=>{const detail=(event as CustomEvent<{viewId:string;previous:boolean}>).detail;if(detail.viewId!==view.id)return;setSearchOpen(true);if(!query)searchInput.current?.focus();else find(detail.previous);};window.addEventListener('hornet:terminal-find',handler);return()=>window.removeEventListener('hornet:terminal-find',handler);},[query,view.id]);
+ const find=useCallback((previous=false)=>{
+  const term=terminal.current;
+  if(!query||!term){term?.clearSelection();setResult('');return;}
+  const found=previous?search.current?.findPrevious(query):search.current?.findNext(query);
+  const selection=term.getSelectionPosition();
+  setSearchBelow(!!selection&&selection.start.y-term.buffer.active.viewportY<Math.min(4,term.rows/2));
+  setResult(found?tr("已定位匹配"):tr("未找到匹配"));
+ },[query]);
+ useEffect(()=>{
+  const handler=(event:Event)=>{
+   const detail=(event as CustomEvent<{viewId:string;previous:boolean}>).detail;
+   if(detail.viewId!==view.id)return;
+   if(!searchInput.current||!query)openSearch();
+   if(query)find(detail.previous);
+  };
+  window.addEventListener('hornet:terminal-find',handler);
+  return()=>window.removeEventListener('hornet:terminal-find',handler);
+ },[query,view.id,openSearch,find]);
  useEffect(()=>{
   if(!element.current)return;
   const id=view.terminalId??view.id;
@@ -49,7 +87,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
   let bellTimer:ReturnType<typeof setTimeout>|undefined;
   const onBell=term.onBell(()=>{if(session.current?.terminal?.bell==='visual'){setBell(true);clearTimeout(bellTimer);bellTimer=setTimeout(()=>setBell(false),180);}});
   const titleChange=term.onTitleChange(title=>useStore.getState().updateTerminal(view.id,{terminalTitle:title.replace(/[\x00-\x1f\x7f]/g,'').slice(0,255)}));
-  term.attachCustomKeyEventHandler(e=>{if(/Win/i.test(navigator.platform)&&e.metaKey&&e.code==='KeyV')return false;if(e.ctrlKey&&e.shiftKey&&e.code==='KeyF'){if(e.type==='keydown'){setSearchOpen(true);searchInput.current?.focus();}return false;}const mapping=useTerminalRules.getState().value.keys.find(rule=>rule.enabled&&rule.shortcut===keyChord(e));if(mapping){e.preventDefault();if(e.type==='keydown'&&!ended&&!runner.running)void send(decodeKeyInput(mapping.output)).catch(reportInputFailure);return false;}return true;});
+  term.attachCustomKeyEventHandler(e=>{if(/Win/i.test(navigator.platform)&&e.metaKey&&e.code==='KeyV')return false;if(e.ctrlKey&&!e.altKey&&!e.metaKey&&e.code==='KeyF'){e.preventDefault();if(e.type==='keydown')openSearch();return false;}const mapping=useTerminalRules.getState().value.keys.find(rule=>rule.enabled&&rule.shortcut===keyChord(e));if(mapping){e.preventDefault();if(e.type==='keydown'&&!ended&&!runner.running)void send(decodeKeyInput(mapping.output)).catch(reportInputFailure);return false;}return true;});
   let moving=false,movingFrozen=false;
   let inputSeq=view.restored?.inputSeq??0,ended=!!view.connectionAttempt;
   const runner=new ScriptRunner((text,signal)=>send(text,signal));
@@ -150,13 +188,36 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
   window.addEventListener('hornet:move-terminal',move);
   term.focus();
   const el=element.current;
-  return()=>{window.removeEventListener('hornet:move-terminal',move);ended=true;cancelTerminalPaste(id,view.generation);inputAvailable.current=()=>false;clearTimeout(bellTimer);stopHighlights();onBell.dispose();stopState();unregister();window.removeEventListener('hornet:terminal-action',action);resizeTerminal.current=null;unsubscribe();input.dispose();titleChange.dispose();observer.disconnect();el.removeEventListener('wheel',onWheel,true);stopNativePaste();search.current=null;terminal.current=null;term.dispose();};
- },[view.id,view.terminalId,view.generation]);
+  return()=>{
+   if(searchOrigin.current&&searchOrigin.current!=='bottom')searchOrigin.current.dispose();
+   searchOrigin.current=null;
+   window.removeEventListener('hornet:move-terminal',move);ended=true;cancelTerminalPaste(id,view.generation);inputAvailable.current=()=>false;clearTimeout(bellTimer);stopHighlights();onBell.dispose();stopState();unregister();window.removeEventListener('hornet:terminal-action',action);resizeTerminal.current=null;unsubscribe();input.dispose();titleChange.dispose();observer.disconnect();el.removeEventListener('wheel',onWheel,true);stopNativePaste();search.current=null;terminal.current=null;term.dispose();
+  };
+ },[view.id,view.terminalId,view.generation,openSearch]);
  useEffect(()=>{
   const attempt=view.connectionAttempt,term=terminal.current;if(!attempt||!term)return;
   term.reset();term.write(tr('正在连接 {host}:{port}…',{host:disconnectText(view.profile.host),port:view.profile.port})+'\r\n');
   if(attempt.state==='failed')term.write('\r\n'+tr('连接失败：{error}',{error:disconnectText(attempt.error??'')})+'\r\n\r\n'+tr('选择“重新连接”可建立新的会话。')+'\r\n',()=>{if(terminal.current===term)term.scrollToBottom();});
  },[view.connectionAttempt,view.profile.host,view.profile.port]);
  useEffect(()=>{const term=terminal.current;if(!term)return;term.options.fontSize=fontSize;term.options.fontFamily=terminalFonts[preferences.font];term.options.theme=terminalThemes[preferences.theme];term.options.scrollback=preferences.scrollback;term.options.cursorStyle=preferences.cursorStyle;term.options.cursorBlink=!view.connectionAttempt&&!closed&&preferences.cursorBlink;resizeTerminal.current?.();},[preferences,fontSize,closed,view.connectionAttempt]);
- return <>{triggerNotice&&<div role="status" className="terminal-trigger-notice">{tr('触发器…')}: {triggerNotice}<button onClick={()=>setTriggerNotice('')}>×</button></div>}{view.connectionAttempt?.state==='connecting'&&<div className="terminal-disconnected" role="status"><strong>{tr('正在连接…')}</strong></div>}{closed&&<div className="terminal-disconnected" role="status"><strong>{view.connectionAttempt?tr('连接失败'):tr("已断开")}</strong>{!view.source&&<button disabled={reconnecting} onClick={()=>void reconnectView(view.id).catch(useStore.getState().fail)}>{tr("重新连接")}</button>}</div>}{searchOpen&&<form className="terminal-search" onSubmit={e=>{e.preventDefault();find();}}><input ref={searchInput} aria-label={tr("搜索终端内容")} placeholder={tr("搜索终端 · Ctrl+Shift+F")} value={query} onChange={e=>{setQuery(e.target.value);setResult('');}} onKeyDown={e=>{if(e.key==='Escape'){setQuery('');setResult('');closeSearch();}else if(e.key==='Enter'&&e.shiftKey){e.preventDefault();find(true);}}}/><button type="button" onClick={()=>find(true)}>{tr("上一个")}</button><button>{tr("下一个")}</button><span role="status">{result}</span><button type="button" aria-label={tr("关闭终端搜索")} onClick={closeSearch}>×</button></form>}<div className={'terminal-host'+(bell?' terminal-bell':'')} ref={element} onPointerDownCapture={event=>{if(event.button===2){rightClickSelection.current=terminal.current?.getSelection()??'';event.preventDefault();event.stopPropagation();openMenu(event.clientX,event.clientY,rightClickSelection.current);}else rightClickSelection.current=undefined;}} onContextMenuCapture={event=>{event.preventDefault();event.stopPropagation();openMenu(event.clientX,event.clientY,rightClickSelection.current);rightClickSelection.current=undefined;}} onKeyDownCapture={event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();event.stopPropagation();const box=element.current?.getBoundingClientRect();openMenu((box?.left??0)+20,(box?.top??0)+20);}}}/>{menu&&<TerminalContextMenu view={view} x={menu.x} y={menu.y} canCopy={!!menu.selection} canPaste={!closed&&inputAvailable.current()} choose={choose} close={closeMenu}/>} </>;
+ return <>
+  {triggerNotice&&<div role="status" className="terminal-trigger-notice">{tr('触发器…')}: {triggerNotice}<button onClick={()=>setTriggerNotice('')}>×</button></div>}
+  {view.connectionAttempt?.state==='connecting'&&<div className="terminal-disconnected" role="status"><strong>{tr('正在连接…')}</strong></div>}
+  {closed&&<div className="terminal-disconnected" role="status"><strong>{view.connectionAttempt?tr('连接失败'):tr("已断开")}</strong>{!view.source&&<button disabled={reconnecting} onClick={()=>void reconnectView(view.id).catch(useStore.getState().fail)}>{tr("重新连接")}</button>}</div>}
+  <div className="terminal-surface">
+   {searchOpen&&<form className="terminal-search" data-below={searchBelow} onSubmit={e=>{e.preventDefault();find();}} onKeyDown={e=>{
+    if(e.key==='Escape'){e.preventDefault();setQuery('');setResult('');closeSearch();}
+   }}>
+    <input autoFocus ref={searchInput} aria-label={tr("搜索终端内容")} placeholder={tr("搜索终端")+' · Ctrl+F'} value={query} onChange={e=>{setQuery(e.target.value);setResult('');}} onKeyDown={e=>{
+     if(e.key==='Enter'&&e.shiftKey){e.preventDefault();find(true);}
+    }}/>
+    <button type="button" onClick={()=>find(true)}>{tr("上一个")}</button>
+    <button>{tr("下一个")}</button>
+    <span role="status">{result}</span>
+    <button type="button" aria-label={tr("关闭终端搜索")} onClick={closeSearch}>×</button>
+   </form>}
+   <div className={'terminal-host'+(bell?' terminal-bell':'')} ref={element} onPointerDownCapture={event=>{if(event.button===2){rightClickSelection.current=terminal.current?.getSelection()??'';event.preventDefault();event.stopPropagation();openMenu(event.clientX,event.clientY,rightClickSelection.current);}else rightClickSelection.current=undefined;}} onContextMenuCapture={event=>{event.preventDefault();event.stopPropagation();openMenu(event.clientX,event.clientY,rightClickSelection.current);rightClickSelection.current=undefined;}} onKeyDownCapture={event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();event.stopPropagation();const box=element.current?.getBoundingClientRect();openMenu((box?.left??0)+20,(box?.top??0)+20);}}}/>
+  </div>
+  {menu&&<TerminalContextMenu view={view} x={menu.x} y={menu.y} canCopy={!!menu.selection} canPaste={!closed&&inputAvailable.current()} choose={choose} close={closeMenu}/>}
+ </>;
 }

@@ -24,7 +24,7 @@ export function TerminalContextMenu({view,x,y,canCopy,canPaste,choose,close}:{vi
   <div role="separator" className="menu-separator"/>
   <button role="menuitem" onClick={()=>choose('selectAll')}>{tr('全选')}</button>
   <button role="menuitem" aria-label={tr('清屏')} onClick={()=>choose('clear')}>{tr('清屏')}<kbd>Ctrl+Shift+L</kbd></button>
-  <button role="menuitem" aria-label={tr('搜索终端')} onClick={()=>choose('search')}>{tr('搜索终端')}<kbd>Ctrl+Shift+F</kbd></button>
+  <button role="menuitem" aria-label={tr('搜索终端')} onClick={()=>choose('search')}>{tr('搜索终端')}<kbd>Ctrl+F</kbd></button>
   <div role="separator" className="menu-separator"/>
   <TerminalSessionMenuItems view={view} choose={action=>{close(false);action();}}/>
  </div>,document.body);

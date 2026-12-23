@@ -18,7 +18,7 @@ try{
  await page.getByLabel('快速连接地址',{exact:true}).fill('tester@127.0.0.1:'+server.port);await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();
  await page.getByLabel('名称',{exact:true}).fill('Terminal fixture');await page.getByRole('button',{name:'保存并连接',exact:true}).click();
  await page.getByLabel('认证信息',{exact:true}).fill('test-password');await page.getByRole('button',{name:'继续连接',exact:true}).click();await page.getByRole('button',{name:'已核对，信任此主机',exact:true}).click();
- await expect(page.locator('.terminal-host')).toBeVisible();
+ await expect(page.locator('.terminal-host')).toContainText('fixture ready',{timeout:15000});
  await page.getByLabel('快速连接地址',{exact:true}).fill('Terminal fixture');await page.locator('.quick-connect-bar').getByRole('button',{name:'连接',exact:true}).click();await expect.poll(()=>server.shellCount).toBe(2);
  await menu('工具','快速命令管理器');const commands=page.getByRole('region',{name:'快速命令',exact:true});
  await commands.getByLabel('命令名称',{exact:true}).fill('Inspect shell');await commands.getByLabel('快速命令内容',{exact:true}).fill('echo tools-fixture\npwd');await commands.getByRole('button',{name:'保存命令',exact:true}).click();
@@ -33,6 +33,39 @@ try{
  await menu('工具','快速命令管理器');await commands.getByLabel('已保存命令',{exact:true}).selectOption({label:'Inspect shell'});await expect(commands.getByLabel('快速命令内容',{exact:true})).toHaveValue('echo tools-fixture\npwd');
  await page.screenshot({path:'test-results/terminal-tools.png'});
  await commands.getByRole('button',{name:'关闭快速命令',exact:true}).click();
+ // Fill the entire scrollback: a search bar in normal flow would trim the oldest rows.
+ const pane=page.locator('.terminal-cell.selected'),rows=pane.locator('.xterm-rows'),input=pane.locator('.xterm-helper-textarea');
+ const search=pane.getByLabel('搜索终端内容',{exact:true});
+ const bufferText=async()=>{
+  await menu('文件','打印预览');
+  const preview=page.getByRole('dialog',{name:'打印预览',exact:true});
+  const text=await preview.locator('pre').textContent();
+  await preview.getByRole('button',{name:'关闭',exact:true}).click();
+  return text;
+ };
+ server.writeShell(1002,'\r\n'+Array.from({length:10100},(_,i)=>`LOG-${String(i).padStart(5,'0')}`).join('\r\n'));
+ await expect(rows).toContainText('LOG-10099',{timeout:20000});
+ const before=await bufferText(),size=await pane.locator('.terminal-host').boundingBox();
+ expect(before.trimEnd().split('\n')).toHaveLength(10000+await rows.locator(':scope > div').count());
+ const shellInput=JSON.stringify(server.shellInputs);
+ await input.focus();await page.keyboard.press('Control+f');await expect(search).toBeFocused();
+ await search.fill('LOG-00500');await search.press('Enter');await expect(rows).toContainText('LOG-00500');
+ expect(await pane.locator('.terminal-host').boundingBox()).toEqual(size);
+ await page.keyboard.press('Control+f');await expect(search).toBeFocused();
+ await search.press('Escape');await expect(input).toBeFocused();await expect(rows).toContainText('LOG-10099');
+ expect(await bufferText()).toBe(before);
+ // A scrolled-up pane must return to the same text even if new output arrives.
+ await input.focus();await pane.locator('.terminal-host').hover();await page.mouse.wheel(0,-900);
+ await expect(rows).not.toContainText('LOG-10099');
+ const firstVisible=await rows.locator(':scope > div').first().textContent();
+ await page.keyboard.press('Control+Shift+f');await expect(search).toBeFocused();
+ await search.fill('LOG-00600');await search.press('Shift+Enter');await expect(rows).toContainText('LOG-00600');
+ server.writeShell(1002,'\r\nNEW-OUTPUT');
+ await search.fill('NEW-OUTPUT');await expect(async()=>{await search.press('Enter');await expect(rows).toContainText('NEW-OUTPUT',{timeout:500});}).toPass({timeout:5000});
+ await pane.getByRole('button',{name:'关闭终端搜索',exact:true}).click();
+ await expect(rows.locator(':scope > div').first()).toHaveText(firstVisible);
+ expect(JSON.stringify(server.shellInputs)).toBe(shellInput);
+ console.log('Terminal search passed: full buffer retained, Ctrl+F and Ctrl+Shift+F, viewport restored during live output, no input sent.');
  await page.locator('.tabs').getByRole('button',{name:'关闭 Terminal fixture',exact:true}).first().click();await page.locator('.tabs').getByRole('button',{name:'关闭 Terminal fixture',exact:true}).click();
  await page.reload();await menu('工具','选项…');await expect(settings.getByLabel('终端字号',{exact:true})).toHaveValue('18');await expect(settings.getByLabel('终端配色',{exact:true})).toHaveValue('solarized');
  console.log('Terminal tools smoke passed: settings persist without shell restart, commands reach only selected shell, command restore, actual exported text.');

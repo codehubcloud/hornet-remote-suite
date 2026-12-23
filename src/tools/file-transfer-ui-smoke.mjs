@@ -14,6 +14,11 @@ for(const [name,content]of [['same.txt','REMOTE OLD'],['download.txt','REMOTE NE
 await mkdir(join(local,'bundle'));await writeFile(join(local,'bundle','nested.txt'),'NEW NESTED');server.directories.add('/bundle');server.files.set('/bundle/nested.txt',Buffer.from('OLD NESTED'));
 await writeFile(join(local,'menu-local.txt'),'LOCAL MENU');server.files.set('/menu-remote.txt',Buffer.from('REMOTE MENU'));
 await writeFile(join(local,'clip-up.txt'),'clipboard upload');server.files.set('/clip-down.txt',Buffer.from('clipboard download'));
+const batchNames=['multi-one.txt','multi-two.txt'];
+for(const name of batchNames)await writeFile(join(local,name),'contents of '+name);
+server.files.set('/multi-spacer.bin',Buffer.from('keep'));
+const extraNames=['extra-a.bin','extra-b.bin','extra-c.bin'];
+for(const name of extraNames)server.files.set('/'+name,Buffer.from(name));
 const env={...process.env,HORNET_USER_DATA:data,HORNET_SMOKE:'1'};delete env.ELECTRON_RUN_AS_NODE;let app;
 let executable=process.env.HORNET_PACKAGED_EXECUTABLE;
 if(!executable&&process.argv.includes('--packaged'))executable=process.platform==='win32'?resolve('release/win-unpacked/Hornet Remote Suite.exe'):process.platform==='darwin'?resolve('release',process.arch==='arm64'?'mac-arm64':'mac','Hornet Remote Suite.app/Contents/MacOS/Hornet Remote Suite'):resolve('release',process.arch==='arm64'?'linux-arm64-unpacked':'linux-unpacked','hornet-remote-suite');
@@ -123,6 +128,85 @@ try{
  await rightRow('menu-remote.txt').locator('.file-more-button').click();await expect(page.getByRole('menu',{name:'文件操作',exact:true})).toBeVisible();await page.getByRole('menuitem',{name:'重命名',exact:true}).click();await page.locator('.modal').getByLabel('名称',{exact:true}).fill('menu-remote-renamed.txt');await page.locator('.modal').getByRole('button',{name:'确认',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt')).toBeVisible();
  await rightRow('menu-remote-renamed.txt').locator('.file-more-button').click();await page.getByRole('menuitem',{name:'权限',exact:true}).click();await page.locator('.modal').getByLabel('八进制权限',{exact:true}).fill('600');await page.locator('.modal').getByRole('button',{name:'确认',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt').locator('.mono')).toHaveText('600');
  await rightRow('menu-remote-renamed.txt').locator('.file-more-button').click();page.once('dialog',dialog=>dialog.accept());await page.getByRole('menuitem',{name:'删除',exact:true}).click();await expect(rightRow('menu-remote-renamed.txt')).toHaveCount(0);expect(server.files.has('/menu-remote-renamed.txt')).toBe(false);
+ // A checked row targets the whole selection. Cancelling must preserve both checks.
+ async function deleteBatch(row,accept,trigger=()=>fileMenu(row(batchNames[1]),'删除')){
+  const messages=[];
+  const respond=dialog=>{messages.push(dialog.message());return accept?dialog.accept():dialog.dismiss();};
+  page.on('dialog',respond);
+  try{
+   await trigger();
+   if(accept)for(const name of batchNames)await expect(row(name)).toHaveCount(0);
+   else for(const name of batchNames)await expect(row(name).getByRole('checkbox')).toBeChecked();
+   expect(messages).toHaveLength(1);
+   for(const name of batchNames)expect(messages[0]).toContain(name);
+   expect(messages[0]).not.toContain('multi-spacer.bin');
+   expect(messages[0]).toContain('2 个条目');
+  }finally{page.off('dialog',respond);}
+ }
+ for(const name of batchNames)await leftRow(name).getByRole('checkbox').check();
+ await leftRow(batchNames[0]).click({button:'right'});
+ await expect(page.getByRole('menuitem',{name:'重命名',exact:true})).toBeDisabled();
+ await page.getByRole('menuitem',{name:'复制',exact:true}).click();
+ await fileMenu(right.locator('thead'),'粘贴');
+ for(const name of batchNames){
+  await expect(rightRow(name)).toBeVisible();
+  expect(server.files.get('/'+name)?.toString()).toBe('contents of '+name);
+ }
+ await deleteBatch(leftRow,false);
+ await deleteBatch(leftRow,false,()=>leftRow(batchNames[1]).getByRole('checkbox').press('Delete'));
+ await deleteBatch(leftRow,false,()=>left.getByRole('button',{name:/删除.*2/}).click());
+ await deleteBatch(leftRow,false,()=>fileMenu(left.locator('thead'),'删除'));
+ await deleteBatch(leftRow,true);
+ await right.getByRole('button',{name:'筛选当前目录',exact:true}).click();
+ await right.getByRole('textbox',{name:'筛选当前目录',exact:true}).fill('multi-');
+ await right.getByLabel('选择全部远端文件',{exact:true}).check();
+ await rightRow('multi-spacer.bin').getByRole('checkbox').uncheck();
+ await right.getByRole('button',{name:'筛选当前目录',exact:true}).click();
+ await expect(right.locator('tbody input:checked')).toHaveCount(2);
+ await fileMenu(rightRow(batchNames[0]),'权限');
+ await expect(page.locator('.modal')).toContainText('2 个条目');
+ await page.locator('.modal').getByLabel('八进制权限',{exact:true}).fill('640');
+ await page.locator('.modal').getByRole('button',{name:'确认',exact:true}).click();
+ for(const name of batchNames)await expect(rightRow(name).locator('.mono')).toHaveText('640');
+ await fileMenu(rightRow(batchNames[1]),'下载');
+ for(const name of batchNames){
+  await expect(leftRow(name)).toBeVisible();
+  expect(await readFile(join(local,name),'utf8')).toBe('contents of '+name);
+  await rightRow(name).getByRole('checkbox').check();
+ }
+ await deleteBatch(rightRow,false,()=>page.keyboard.press('Delete'));
+ await deleteBatch(rightRow,false,()=>fileMenu(right.locator('thead'),'删除'));
+ await deleteBatch(rightRow,false,()=>right.getByRole('button',{name:/删除.*2/}).click());
+ await deleteBatch(rightRow,false,async()=>{
+  await rightRow(batchNames[0]).locator('.file-more-button').click();
+  await page.getByRole('menuitem',{name:'删除',exact:true}).click();
+ });
+ await deleteBatch(rightRow,false);
+ await deleteBatch(rightRow,true,()=>rightRow(batchNames[1]).getByRole('checkbox').press('Delete'));
+ for(const name of batchNames)expect(server.files.has('/'+name)).toBe(false);
+ expect(server.files.get('/multi-spacer.bin')?.toString()).toBe('keep');
+ for(const name of extraNames)await rightRow(name).getByRole('checkbox').check();
+ await expect(right.getByRole('button',{name:/删除.*3/})).toBeEnabled();
+ page.once('dialog',dialog=>dialog.accept());
+ await fileMenu(rightRow(extraNames[1]),'删除');
+ for(const name of extraNames){
+  await expect(rightRow(name)).toHaveCount(0);
+  expect(server.files.has('/'+name)).toBe(false);
+ }
+ expect(server.files.get('/same.txt').toString()).toBe('REMOTE OLD');
+ // A non-empty directory must survive, without preventing the next file's deletion.
+ await leftRow('bundle').getByRole('checkbox').check();
+ await leftRow(batchNames[0]).getByRole('checkbox').check();
+ page.once('dialog',dialog=>dialog.accept());
+ await fileMenu(leftRow('bundle'),'删除');
+ await expect(leftRow(batchNames[0])).toHaveCount(0);
+ await expect(leftRow('bundle').getByRole('checkbox')).toBeChecked();
+ expect(await readFile(join(local,'bundle','nested.txt'),'utf8')).toBe('NEW NESTED');
+ const failure=page.locator('.error-banner');
+ await expect(failure).toContainText('1/2');
+ await expect(failure).toContainText('bundle');
+ await failure.getByRole('button',{name:'关闭',exact:true}).click();
+ await leftRow('bundle').getByRole('checkbox').uncheck();
  const chrome=await page.evaluate(()=>['.local-file-pane','.remote-file-pane'].map(selector=>{const pane=document.querySelector(selector),list=pane.querySelector('.table-scroll');return {height:list.getBoundingClientRect().top-pane.getBoundingClientRect().top,top:list.getBoundingClientRect().top};}));
  expect(chrome.every(pane=>pane.height<=76)).toBe(true);expect(Math.abs(chrome[0].top-chrome[1].top)).toBeLessThanOrEqual(2);
  for(const [pane,label,query]of [[left,'筛选本地文件','same.txt'],[right,'筛选当前目录','download.txt']]){

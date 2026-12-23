@@ -10,6 +10,7 @@ import { unlockSavedCredentials } from './credential-access';
 import type { HornetApi,Profile,TaskSnapshot,Capability,HornetEvent } from '../../../packages/contracts';
 declare global {interface Window {hornet:HornetApi}}
 export interface View {
+ followTerminalId?:string;
  restored?:{snapshot:string;inputSeq:number};
  connectionAttempt?:{state:'connecting'|'failed';error?:string};
  autoReconnectPaused?:boolean;
@@ -91,7 +92,7 @@ export const useStore=create<State>((set)=>({
 function readTabDisplay(){try{const value=JSON.parse(localStorage.getItem('hornet.tabs.display')??'{}');return {numbers:value.numbers!==false,title:value.title===true,status:value.status!==false};}catch{return {numbers:true,title:false,status:true};}}
 export async function refreshProfiles(){useStore.getState().setProfiles(await window.hornet.profiles.list());}
 export function isTerminalClosed(view:View,state:Pick<State,'closedTerminals'|'connectionStates'>){return view.connectionAttempt?.state==='failed'||!!state.closedTerminals[view.terminalId??'']||['closed','failed'].includes(state.connectionStates[view.connectionId]);}
-export async function openView(profile:Profile,kind:'terminal'|'files'){
+export async function openView(profile:Profile,kind:'terminal'|'files',source?:View){
  if(profile.protocol==='ftp')kind='files';
  if(profile.session?.s3)kind='files';
  if(profile.protocol==='telnet'||profile.protocol==='rlogin'||profile.session?.mosh)kind='terminal';
@@ -99,7 +100,13 @@ export async function openView(profile:Profile,kind:'terminal'|'files'){
   const id=crypto.randomUUID();
   useStore.getState().addView({id,kind,profile,connectionId:id,generation:0,connectionAttempt:{state:'connecting'}});
   await connectTerminalView(id,profile);
- }else{const view=await createRemoteView(profile,kind);useStore.getState().addView(view);}
+ }else{
+  // A file tab owns its own lease, but follows only the shell that opened it.
+  const terminal=source?.kind==='terminal'&&source.terminalId&&source.profile.profileId===profile.profileId&&
+   hasRemoteFiles(source)&&!isTerminalClosed(source,useStore.getState())?source:undefined;
+  const view=await createRemoteView(profile,kind,{connectionId:terminal?.connectionId});
+  useStore.getState().addView({...view,followTerminalId:terminal?.terminalId});
+ }
  await window.hornet.layout.save({profileIds:[...new Set(useStore.getState().views.filter(v=>!v.source).map(v=>v.profile.profileId))],activeProfileId:profile.profileId}).catch(useStore.getState().fail);
 }
 async function connectTerminalView(id:string,profile:Profile){

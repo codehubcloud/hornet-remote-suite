@@ -10,6 +10,7 @@ import { useWorkspacePreferences } from './workspace-preferences';
 import { DirectoryTree } from './DirectoryTree';
 import { formatBytes } from './FileView';
 import { useLocalFileMenu } from './LocalFileMenu';
+import { removeLocalFiles } from './file-batch';
 type Entry=LocalDirectory['entries'][number];
 export function newLocalFileTab(){const id=crypto.randomUUID();useStore.getState().addView({id,kind:'localFiles',source:'local',profile:{profileId:crypto.randomUUID(),protocol:'local',name:tr('本地文件'),host:'localhost',port:1,username:'',authType:'password',group:'',revision:0},connectionId:'',generation:1});}
 export function LocalFileBrowser({view,compact=false,followTarget}:{view:View;compact?:boolean;followTarget?:{terminalId:string;path:string}}){
@@ -23,12 +24,17 @@ export function LocalFileBrowser({view,compact=false,followTarget}:{view:View;co
  useEffect(()=>{for(const rootId of retained.current)if(clipboard?.source!=='local'||clipboard.rootId!==rootId){retained.current.delete(rootId);void window.hornet.localFiles.release(rootId).catch(()=>{});}},[clipboard]);
  const drop=useFileDrop(!!directory&&!busy,()=>true,async value=>{const destination=current.current;if(destination)await run(async()=>{await pasteToLocal(value,destination);await load(destination.path);});},undefined,useStore.getState().fail);
  async function run(fn:()=>Promise<unknown>){if(working.current)return;request.current++;working.current=true;setBusy(true);try{await fn();}catch(error){useStore.getState().fail(error);}finally{working.current=false;if(alive.current)setBusy(false);}}
- async function load(value:string){const directory=current.current;if(!directory)return;const serial=++request.current;const next=await window.hornet.localFiles.list(directory.rootId,value);if(alive.current&&serial===request.current){current.current=next;setDirectory(next);setPath(next.path);setSelected([]);}}
+ async function load(value:string){const directory=current.current;if(!directory)return;const serial=++request.current;const next=await window.hornet.localFiles.list(directory.rootId,value);if(alive.current&&serial===request.current){current.current=next;setDirectory(next);setPath(next.path);const remaining=new Set(next.entries.map(entry=>entry.path));setSelected(old=>directory.path===next.path?old.filter(path=>remaining.has(path)):[]);}}
  async function choose(){await run(async()=>{const next=await window.hornet.localFiles.choose();if(!next)return;if(!alive.current){await window.hornet.localFiles.release(next.rootId);return;}request.current++;const previous=current.current;current.current=next;setDirectory(next);setPath(next.path);setSelected([]);if(previous)await releaseRoot(previous.rootId);});}
  async function paste(destination?:string){const directory=current.current;if(!directory||!clipboard)return;await pasteToLocal(clipboard,{rootId:directory.rootId,path:destination??directory.path});await load(directory.path);}
  function mkdir(){setOperation({kind:'mkdir'});setName('');}
  function rename(file:Entry){setOperation({kind:'rename',file});setName(file.name);}
- function remove(file:Entry){const directory=current.current;if(directory&&window.confirm(tr('删除所选本地文件或空目录？')+' '+file.name))void run(async()=>{await window.hornet.localFiles.remove(directory.rootId,file.path);await load(directory.path);});}
+ function remove(paths:string[]){
+  if(!directory||busy)return;
+  void run(()=>removeLocalFiles(directory,paths,async()=>{
+   if(alive.current&&current.current?.rootId===directory.rootId&&current.current.path===directory.path)await load(directory.path);
+  }));
+ }
  const menu=useLocalFileMenu({directory,busy,selected,select:setSelected,
   open:file=>void run(()=>load(file.path)),rename,remove,mkdir,
   refresh:()=>{if(directory)void run(()=>load(directory.path));},paste:clipboard?path=>void run(()=>paste(path)):undefined
@@ -64,8 +70,8 @@ export function LocalFileBrowser({view,compact=false,followTarget}:{view:View;co
    choose:()=>void choose(),refresh:directory&&!busy?()=>void run(()=>load(directory.path)):undefined,up:directory?.path&&!busy?()=>void run(()=>load(directory.path.split(/[\\/]/).slice(0,-1).join('/'))):undefined,
    copy:directory&&selected.length&&!busy?()=>useFileClipboard.getState().set({source:'local',rootId:directory.rootId,paths:[...selected]}):undefined,
    paste:directory&&clipboard&&!busy?()=>void run(paste):undefined,
-   selectAll:directory?()=>setSelected(directory.entries.filter(entry=>(entry.kind==='file'||entry.kind==='directory')).map(entry=>entry.path)):undefined,search:()=>input.current?.focus(),
-   mkdir:directory&&!busy?mkdir:undefined,rename:one&&!busy?()=>rename(one):undefined,remove:one&&!busy?()=>remove(one):undefined
+   selectAll:directory&&!busy?()=>setSelected(entries.filter(entry=>entry.kind==='file'||entry.kind==='directory').map(entry=>entry.path)):undefined,search:()=>input.current?.focus(),
+   mkdir:directory&&!busy?mkdir:undefined,rename:one&&!busy?()=>rename(one):undefined,remove:menu.canRemove?()=>remove(selected):undefined
   });
  });
  const entries=directory?.entries.filter(entry=>entry.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))??[];
@@ -79,7 +85,7 @@ export function LocalFileBrowser({view,compact=false,followTarget}:{view:View;co
     <button type="button" disabled={busy} onClick={()=>void run(()=>load(directory.path))}>{tr('刷新')}</button>
     <button type="button" disabled={busy} onClick={mkdir}>{tr('新建目录')}</button>
    </form>
-   <input ref={input} className="file-filter" aria-label={tr('筛选本地文件')} value={filter} onChange={event=>setFilter(event.target.value)}/>
+   <input ref={input} className="file-filter" aria-label={tr('筛选本地文件')} value={filter} onChange={event=>{setFilter(event.target.value);setSelected([]);}}/>
    <div className="table-scroll" tabIndex={0} {...menu.handlers()}><table><thead><tr><th/><th>{tr('名称')}</th><th>{tr('大小')}</th><th>{tr('修改时间')}</th></tr></thead><tbody>
     {entries.map(entry=><tr key={entry.path} tabIndex={0} aria-selected={selected.includes(entry.path)} {...menu.handlers(entry)}
      onClick={event=>{if(!busy&&!(event.target as HTMLElement).closest('input,button'))setSelected(old=>event.ctrlKey||event.metaKey?old.includes(entry.path)?old.filter(path=>path!==entry.path):[...old,entry.path]:[entry.path]);}}

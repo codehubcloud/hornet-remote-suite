@@ -11,8 +11,9 @@ import type { TreePreview,TreeRequest,SyncPolicy } from '../../../packages/contr
 import { TreeTransferDialog } from './TreeTransferDialog';
 import type { LocalDirectory } from '../../../packages/contracts/local-files';
 import { FileView,formatBytes } from './FileView';
-import { FileToolButton } from './FileToolbar';
+import { DeleteSelectionButton,FileToolButton } from './FileToolbar';
 import { useLocalFileMenu } from './LocalFileMenu';
+import { removeLocalFiles } from './file-batch';
 import { useStore,type View } from './store';
 
 export function FileWorkspace({view}:{view:View}){
@@ -81,16 +82,23 @@ export function FileWorkspace({view}:{view:View}){
   const grant=await window.hornet.localFiles.grant(p.rootId,p.path,'download',file.name,true);
   await queueTransfer({connectionId:view.connectionId,direction:'download',pathGrantId:grant.pathGrantId,remotePath:file.path},batch);
  }
+ const entries=local?.entries.filter(e=>e.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))??[];
+ function remove(paths:string[]){
+  if(!local||busy)return;
+  void run(()=>removeLocalFiles(local,paths,async()=>{
+   if(alive.current&&current.current?.rootId===local.rootId&&current.current.path===local.path)await load(local.path);
+  }));
+ }
  useEffect(()=>{const one=local?.entries.find(entry=>selected.length===1&&entry.path===selected[0]);useWorkspaceCommands.getState().setFlags(view.id,{sync});useWorkspaceCommands.getState().publish(view.id+':local',{
   syncBrowse:local&&(sync||remotePath)&&!busy?toggleSync:undefined,
   refresh:local&&!busy?()=>void load(local.path):undefined,up:local?.path&&!busy?()=>void load(local.path.split(/[\\/]/).slice(0,-1).join('/')):undefined,
   copy:busy||!local||!selected.length?undefined:()=>useFileClipboard.getState().set({source:'local',rootId:local.rootId,paths:[...selected]}),
   paste:busy||!local||!clipboard?undefined:()=>void run(async()=>{await pasteToLocal(clipboard,local);await load(local.path);}),
-  selectAll:local?()=>setSelected(local.entries.filter(entry=>entry.kind==='file'||entry.kind==='directory').map(entry=>entry.path)):undefined,search:()=>{setFilterOpen(true);filterInput.current?.focus();},
+  selectAll:local&&!busy?()=>setSelected(entries.filter(entry=>entry.kind==='file'||entry.kind==='directory').map(entry=>entry.path)):undefined,search:()=>{setFilterOpen(true);filterInput.current?.focus();},
   upload:busy||!local||!remotePath||!selected.length?undefined:()=>void upload(),
   mkdir:busy||!local?undefined:()=>{setLocalOp('mkdir');setName('');},
   rename:busy||!local||!one?undefined:()=>{setLocalOp('rename');setRenamePath(one.path);setName(one.name);},
-  remove:busy||!local||!one?undefined:()=>{if(window.confirm(tr('删除所选本地文件或空目录？')+' '+one.name))void run(async()=>{await window.hornet.localFiles.remove(local.rootId,one.path);await load(local.path);});},
+  remove:localMenu.canRemove?()=>remove(selected):undefined,
   syncUpload:ftp||s3||busy||!local||!remotePath?undefined:()=>void run(()=>compare('upload')),
   syncBoth:ftp||s3||busy||!local||!remotePath?undefined:()=>void run(()=>compare('bidirectional',undefined,'newer')),
   syncDownload:ftp||s3||busy||!local||!remotePath?undefined:()=>void run(()=>compare('download'))
@@ -99,12 +107,11 @@ export function FileWorkspace({view}:{view:View}){
  const localMenu=useLocalFileMenu({directory:local,busy,selected,select:setSelected,
   open:file=>void load(file.path),
   rename:file=>{setLocalOp('rename');setRenamePath(file.path);setName(file.name);},
-  remove:file=>{if(local&&window.confirm(tr('删除所选本地文件或空目录？')+' '+file.name))void run(async()=>{await window.hornet.localFiles.remove(local.rootId,file.path);await load(local.path);});},
+  remove,
   mkdir:()=>{setLocalOp('mkdir');setName('');},refresh:()=>{if(local)void load(local.path);},
   paste:clipboard&&local?path=>void run(async()=>{await pasteToLocal(clipboard,{rootId:local.rootId,path});await load(local.path);}):undefined,
   upload:remotePath?paths=>void upload(paths):undefined
  });
- const entries=local?.entries.filter(e=>e.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))??[];
  return <div className="file-workspace" ref={root} style={{gridTemplateColumns:split+'fr 5px '+(100-split)+'fr'}}>
   <div className="directory-sync-bar" hidden={ftp||s3}><strong>{tr("目录比较 / 同步")}</strong><label><input type="checkbox" checked={sync} disabled={!local} onChange={toggleSync}/>{tr('同步浏览')}</label><button disabled={busy||!local||!remotePath} onClick={()=>void run(()=>compare('upload'))}>{tr("比较并补齐远端 →")}</button><button disabled={busy||!local||!remotePath} onClick={()=>void run(()=>compare('download'))}>{tr("← 比较并补齐本地")}</button><button disabled={busy||!local||!remotePath} onClick={()=>void run(()=>compare('bidirectional',undefined,'newer'))}>{tr("双向同步…")}</button><span role="status">{busy?tr("正在处理…"):notice}</span></div>
   <section onPointerDownCapture={()=>useWorkspaceCommands.getState().focus(view.id,'local')} data-file-display={fileDisplay} className={"local-file-pane"+localDrop.className} {...localDrop.handlers} aria-label={tr("本地文件")}>
@@ -112,6 +119,7 @@ export function FileWorkspace({view}:{view:View}){
     <FileToolButton icon="folder" label={tr('选择本地目录')} disabled={busy} onClick={()=>void choose()}/>
     {local&&<><FileToolButton icon="mkdir" label={tr('新建本地目录')} disabled={busy} onClick={()=>{setLocalOp('mkdir');setName('');}}/>
     <FileToolButton icon="upload" label={tr('上传所选（')+selected.length+'）→'} count={selected.length} className="primary" disabled={busy||!remotePath||!selected.length} onClick={()=>void upload()}/>
+    <DeleteSelectionButton count={selected.length} disabled={!localMenu.canRemove} onClick={()=>remove(selected)}/>
     <FileToolButton icon="filter" label={tr('筛选本地文件')} aria-expanded={filterOpen} aria-pressed={filterOpen} onClick={()=>{setFilterOpen(value=>!value);if(filterOpen)setFilter('');}}/></>}
    </div></div>
    {local?<>
@@ -120,7 +128,7 @@ export function FileWorkspace({view}:{view:View}){
      <div className="file-path-field"><span title={local.rootPath}>{local.rootPath}</span><input aria-label={tr("本地相对路径")} placeholder={tr("所选目录内的相对路径")} title={local.rootPath+(path?'/'+path:'')} value={path} onChange={e=>setPath(e.target.value)}/></div>
      <FileToolButton icon="go" label={tr('转到')} type="submit" disabled={busy}/><FileToolButton icon="refresh" label={tr('刷新本地')} disabled={busy} onClick={()=>void load(local.path)}/>
     </form>
-    {filterOpen&&<input ref={filterInput} className="file-filter" aria-label={tr("筛选本地文件")} placeholder={tr("筛选本地文件…")} value={filter} onChange={e=>setFilter(e.target.value)} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setFilter('');setFilterOpen(false);}}}/>}
+    {filterOpen&&<input ref={filterInput} className="file-filter" aria-label={tr("筛选本地文件")} placeholder={tr("筛选本地文件…")} value={filter} onChange={e=>{setFilter(e.target.value);setSelected([]);}} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setFilter('');setFilterOpen(false);}}}/>}
     <div className="table-scroll" tabIndex={0} {...localMenu.handlers()}><table><thead><tr><th><input type="checkbox" disabled={busy} aria-label={tr("选择全部本地文件")} checked={entries.some(e=>(e.kind==='file'||e.kind==='directory'))&&entries.filter(e=>(e.kind==='file'||e.kind==='directory')).every(e=>selected.includes(e.path))} onChange={e=>setSelected(e.target.checked?entries.filter(e=>(e.kind==='file'||e.kind==='directory')).map(e=>e.path):[])}/></th><th>{tr("名称")}</th><th>{tr("大小")}</th><th>{tr("修改时间")}</th></tr></thead><tbody>
      {entries.map(file=><tr key={file.path} {...localMenu.handlers(file)} aria-selected={selected.includes(file.path)} tabIndex={0} onClick={event=>{if(!busy&&!(event.target as HTMLElement).closest('input,button'))setSelected(old=>event.ctrlKey||event.metaKey?old.includes(file.path)?old.filter(path=>path!==file.path):[...old,file.path]:[file.path]);}} draggable={!busy&&(file.kind==='file'||file.kind==='directory')} onDragStart={event=>{if((event.target as HTMLElement).closest('input')){event.preventDefault();return;}const paths=selected.includes(file.path)?selected:[file.path];startFileDrag(event,{source:'local',rootId:local.rootId,paths});}} onDragEnd={endFileDrag} onDoubleClick={()=>{if(file.kind==='directory')void load(file.path);else if(file.kind==='file'&&local)void run(async()=>{const grant=await window.hornet.localFiles.grant(local.rootId,file.path,'upload');if(remote.current)await queueTransfer({connectionId:view.connectionId,direction:'upload',pathGrantId:grant.pathGrantId,remotePath:(remote.current==='/'?'':remote.current)+'/'+file.name});});}}><td>{(file.kind==='file'||file.kind==='directory')&&<input type="checkbox" aria-label={tr("选择本地文件 ")+file.name} checked={selected.includes(file.path)} onChange={e=>setSelected(old=>e.target.checked?[...old,file.path]:old.filter(p=>p!==file.path))}/>}</td><td>{file.kind==='directory'?<button onClick={()=>void load(file.path)}>▰ {file.name}</button>:file.name}{file.kind==='link'?' ↗':''}</td><td>{file.kind==='file'?formatBytes(file.size):'—'}</td><td>{formatDate(file.modified)}</td></tr>)}
     </tbody></table>{!entries.length&&<p className="empty">{tr("此目录没有匹配文件")}</p>}</div>
