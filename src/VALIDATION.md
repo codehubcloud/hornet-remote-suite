@@ -1370,3 +1370,13 @@ Windows 的“打开方式”对任意扩展名及无扩展名提供记事本；
 从公开 EXE（105605296 字节，SHA-256 `58bd753d252381749b0c950a80332212d182d4f07be7bb17dd4fd196b4c1ec8b`）原样提取，应用档案 SHA-256 `a2547f459c7e4e1f5bfccf32391734cff12ed43612bf9df540ac93f386462e53`。[正式便携 ZIP](https://github.com/codehubcloud/hornet-remote-suite-release/releases/download/v0.0.49/Hornet-Remote-Suite-0.0.49-windows-x64-portable.zip) 为 165802986 字节，SHA-256 `fe1275cb42e70e334a2b7fce47fcf417a29973ae11ff3690bba20443652ae7a9`。解压启动、中文路径、参数转义、移动后保留配置、无提权及安装注册项不变均通过。实际便携包通过 SSH/SFTP、原生组件、目录跟随与断开、PowerShell/CMD、远端编辑、批量文件操作与跨服务器传输验收。
 
 追加便携 ZIP 和独立校验文件后，原九个附件及正文不变。重新下载并校验通过，公开附件共 11 个。使用公开元数据验证 0.0.48 客户端可识别标准安装包。[下载仓 README](https://github.com/codehubcloud/hornet-remote-suite-release/commit/b18b6b17df4d856e890f0e68563c0974099ef91a) 已更新。
+
+### 2026-12-25：0.0.50 正式发布与 Windows 便携附件
+
+提交 `fc7ac48ee47e5803be68061aa78d2ca0a80f057d` 的[发布运行](https://github.com/codehubcloud/hornet-remote-suite/actions/runs/51765150966) 首次通过 verify、五个平台构建及 publish。[v0.0.50](https://github.com/codehubcloud/hornet-remote-suite-release/releases/tag/v0.0.50) 为最新稳定版，七个标准安装包的公开摘要与 SHA256SUMS 一致，英文正文与八语更新说明已核对。本机 `npm run check` 通过（83 个测试文件，362 项通过、2 项跳过），4 项发布规则测试通过。
+
+从公开 Windows EXE（105604496 字节，SHA-256 `2be13732a8e37e57b544684850a60c1c9322d4a8badc63944afdff409f7f1b5f`）提取原程序，应用档案 SHA-256 `27017daa37a404978cb4bc7e447ea03c44d70fb1560ac20b781913e88926b138`。[正式便携 ZIP](https://github.com/codehubcloud/hornet-remote-suite-release/releases/download/v0.0.50/Hornet-Remote-Suite-0.0.50-windows-x64-portable.zip) 为 165802770 字节，SHA-256 `7944d0c1207a57636871ed6547b1554d40b6219e0ab30fcfaae9c35c231ad465`。
+
+解压启动、中文路径、参数转义、移动目录保留配置、无提权及安装注册项不变均通过。通过便携启动器验证 SSH/SFTP、原生辅助程序、PowerShell 和 CMD。使用模拟剪贴板及本机 SSH 会话回归 Win+V 后的输入事件和仅收到 Ctrl+V 两种路径，验证中文单次粘贴、多行确认与取消、分屏目标和括号粘贴；未操作 Windows 系统历史面板。
+
+追加便携 ZIP 和独立校验文件后共 11 个公开附件，原九项及正文未变。重新下载便携包并核对摘要，通过公开元数据验证 0.0.49 客户端识别新版标准安装器。[下载仓 README](https://github.com/codehubcloud/hornet-remote-suite-release/commit/1fd3b713c99f0d8ba3ad0cde54c7b3441c6187ab) 已更新。
