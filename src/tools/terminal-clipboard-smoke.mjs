@@ -102,8 +102,19 @@ try{
  expect(await historyPaste('history_one\nhistory_two')).toBe(false);await expect(pasteText).toHaveValue('history_one\nhistory_two');expect(received()).toBe(sent);await pasteText.fill('history_edited\n');await page.keyboard.press('Control+Enter');sent+='history_edited\r';await expect.poll(received).toBe(sent);
  expect(await historyPaste('history_fallback','insertFromPaste','input')).toBe(false);sent+='history_fallback';await expect.poll(received).toBe(sent);
  if(process.platform==='win32'){
-  await second.locator('.xterm-helper-textarea').evaluate(node=>node.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,metaKey:true,key:'v',code:'KeyV'})));
+  const input=second.locator('.xterm-helper-textarea');
+  const openHistory=()=>input.evaluate(node=>node.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,metaKey:true,key:'v',code:'KeyV'})));
+  await openHistory();
   expect(await historyPaste('selected_history','insertText')).toBe(false);sent+='selected_history';await expect.poll(received).toBe(sent);
+  // Windows can consume Win+V itself and only send the final Ctrl+V to xterm.
+  await setClipboard('history 中文');await input.press('Control+v');
+  sent+='history 中文';await expect.poll(received).toBe(sent);
+  await setClipboard('stale clipboard');expect(await openHistory()).toBe(true);
+  await setClipboard('picked_one\r\npicked_two');await input.press('Control+v');
+  await expect(pasteText).toHaveValue('picked_one\npicked_two');expect(received()).toBe(sent);
+  await page.keyboard.press('Escape');await expect(input).toBeFocused();
+  await input.press('Control+c');sent+='\x03';await expect.poll(received).toBe(sent);
+  expect(server.shellInputs.find(([pid])=>pid===1001)?.[1]).toBe(originalFirst);
  }
  await menu('编辑','选择屏幕');await menu('编辑','粘贴选择内容');await expect(pasteText).toHaveValue(/[\r\n]/);await pasteText.fill('selection_edited');await pasteDialog.getByRole('button',{name:'粘贴',exact:true}).click();sent+='selection_edited';await expect.poll(received).toBe(sent);
  server.writeShell(1002,'\x1b[?2004h\r\nPASTE_MODE_ON\r\n');await expect(second).toContainText('PASTE_MODE_ON');await setClipboard('bracket_one\nbracket_two');await second.locator('.xterm-helper-textarea').focus();await page.keyboard.press('Control+Shift+V');await expect(pasteDialog).toBeVisible();await pasteDialog.getByRole('button',{name:'粘贴',exact:true}).click();sent+='\x1b[200~bracket_one\rbracket_two\x1b[201~';await expect.poll(received).toBe(sent);

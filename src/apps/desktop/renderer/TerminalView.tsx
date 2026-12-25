@@ -87,7 +87,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
   let bellTimer:ReturnType<typeof setTimeout>|undefined;
   const onBell=term.onBell(()=>{if(session.current?.terminal?.bell==='visual'){setBell(true);clearTimeout(bellTimer);bellTimer=setTimeout(()=>setBell(false),180);}});
   const titleChange=term.onTitleChange(title=>useStore.getState().updateTerminal(view.id,{terminalTitle:title.replace(/[\x00-\x1f\x7f]/g,'').slice(0,255)}));
-  term.attachCustomKeyEventHandler(e=>{if(/Win/i.test(navigator.platform)&&e.metaKey&&e.code==='KeyV')return false;if(e.ctrlKey&&!e.altKey&&!e.metaKey&&e.code==='KeyF'){e.preventDefault();if(e.type==='keydown')openSearch();return false;}const mapping=useTerminalRules.getState().value.keys.find(rule=>rule.enabled&&rule.shortcut===keyChord(e));if(mapping){e.preventDefault();if(e.type==='keydown'&&!ended&&!runner.running)void send(decodeKeyInput(mapping.output)).catch(reportInputFailure);return false;}return true;});
+  const windows=/^Win/i.test(navigator.platform);
   let moving=false,movingFrozen=false;
   let inputSeq=view.restored?.inputSeq??0,ended=!!view.connectionAttempt;
   const runner=new ScriptRunner((text,signal)=>send(text,signal));
@@ -138,8 +138,8 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
    void send(data).catch(reportInputFailure);const targets=useBroadcast.getState().targets;
    if(!ended&&targets.some(t=>t.terminalId===id))for(const target of targets)if(target.terminalId!==id)window.dispatchEvent(new CustomEvent<TerminalAction>('hornet:terminal-action',{detail:{viewId:target.viewId,terminalId:target.terminalId,kind:'input',text:data}}));
   });
+  const available=()=>terminal.current===term&&!ended&&!moving&&!runner.running&&!useStore.getState().binaryTerminals[id]&&useStore.getState().active===view.id;
   const paste=async(text:string)=>{
-   const available=()=>terminal.current===term&&!ended&&!moving&&!runner.running&&!useStore.getState().binaryTerminals[id]&&useStore.getState().active===view.id;
    if(!text||!available()||useTerminalPaste.getState().request)return;
    const current=useStore.getState().views.find(v=>v.id===view.id)??view;
    const edited=needsPasteReview(text)?await reviewTerminalPaste({viewId:view.id,terminalId:id,generation:view.generation,name:current.title??current.profile.name,text}):text;
@@ -147,12 +147,34 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
    if(edited)term.paste(edited);
    term.focus();
   };
+  const pasteClipboard=()=>{
+   if(available()&&!useTerminalPaste.getState().request)void window.hornet.clipboard.read().then(paste).catch(useStore.getState().fail);
+  };
+  term.attachCustomKeyEventHandler(e=>{
+   const windowsV=windows&&(e.code==='KeyV'||e.key==='v'||e.key==='V');
+   if(windowsV&&e.metaKey)return false; // Let Windows open history without reading the current item.
+   if(e.ctrlKey&&!e.altKey&&!e.metaKey&&e.code==='KeyF'){
+    e.preventDefault();if(e.type==='keydown')openSearch();return false;
+   }
+   const mapping=useTerminalRules.getState().value.keys.find(rule=>rule.enabled&&rule.shortcut===keyChord(e));
+   if(mapping){
+    e.preventDefault();if(e.type==='keydown'&&!ended&&!runner.running)void send(decodeKeyInput(mapping.output)).catch(reportInputFailure);return false;
+   }
+   // Windows may consume Win+V entirely and inject Ctrl+V only after selection.
+   // Otherwise xterm sends SYN (^V) and cancels Chromium's paste event.
+   if(windowsV&&e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.isComposing){
+    e.preventDefault();
+    if(e.type==='keydown'&&!e.repeat)pasteClipboard();
+    return false;
+   }
+   return true;
+  });
   const action=(event:Event)=>{const detail=(event as CustomEvent<TerminalAction>).detail;if(detail.viewId!==view.id||detail.terminalId&&detail.terminalId!==id)return;
    if(runner.running&&['input','execute','paste','pasteSelection'].includes(detail.kind))return;
    if(detail.kind==='input'&&detail.terminalId===id&&detail.text&&!ended)void send(detail.text).catch(reportInputFailure);
    if(detail.kind==='execute'){if(ended){useStore.getState().fail(new Error(tr("终端已关闭，命令未发送。")));return;}if(detail.text){const text=detail.enter===false?detail.text:detail.text.replace(/[\r\n]+$/,'')+'\r';void send(text.replace(/\r\n|\n/g,'\r')).catch(reportInputFailure);term.focus();}}
    if(detail.kind==='copy'){const text=detail.text??term.getSelection();if(text)void window.hornet.clipboard.write(text).catch(useStore.getState().fail);term.focus();}
-   if(detail.kind==='paste'&&!ended)void window.hornet.clipboard.read().then(paste).catch(useStore.getState().fail);
+   if(detail.kind==='paste')pasteClipboard();
    if(detail.kind==='selectScreen'){const b=term.buffer.active;term.selectLines(b.viewportY,Math.min(b.length-1,b.viewportY+term.rows-1));term.focus();}
    if(detail.kind==='copyRtf'){const text=term.getSelection();if(text)void window.hornet.clipboard.writeRtf(text).catch(useStore.getState().fail);term.focus();}
    if(detail.kind==='pasteSelection'&&!ended)void paste(term.getSelection()).catch(useStore.getState().fail);
@@ -177,7 +199,7 @@ export function TerminalView({view,searchRequested=0}:{view:View;searchRequested
    setFontSize(size=>Math.max(8,Math.min(32,size+(event.deltaY<0?1:-1))));
   };
   element.current.addEventListener('wheel',onWheel,{capture:true,passive:false});
-  const stopNativePaste=installNativePaste(element.current,text=>{void paste(text).catch(useStore.getState().fail);},()=>window.hornet.clipboard.read(),useStore.getState().fail,/Win/i.test(navigator.platform));
+  const stopNativePaste=installNativePaste(element.current,text=>{void paste(text).catch(useStore.getState().fail);},()=>window.hornet.clipboard.read(),useStore.getState().fail,windows);
   // A background tab can receive the close event before its xterm mounts.
   if(isTerminalClosed(view,useStore.getState()))endTerminal();
   if(!ended){if(view.restored)term.write(view.restored.snapshot,()=>{void window.hornet.terminal.attach(id).then(resize).catch(reportInputFailure);});else void window.hornet.terminal.attach(id).then(resize).catch(reportInputFailure);}
